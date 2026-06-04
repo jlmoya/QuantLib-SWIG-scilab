@@ -301,6 +301,7 @@ class Period {
         Period(const std::string& str) {
             return new Period(PeriodParser::parse(str));
         }
+        #if !defined(SWIGSCILAB)
         std::string __str__() {
             std::ostringstream out;
             out << *self;
@@ -311,6 +312,7 @@ class Period {
             out << "Period(\"" << QuantLib::io::short_period(*self) << "\")";
             return out.str();
         }
+        #endif
         #if defined(SWIGPYTHON) || defined(SWIGR)
         Period __neg__() {
             return -(*self);
@@ -721,6 +723,7 @@ class Date {
         Integer weekdayNumber() {
             return int(self->weekday());
         }
+        #if !defined(SWIGSCILAB)
         std::string __str__() {
             std::ostringstream out;
         %#ifdef QL_HIGH_RESOLUTION_DATE
@@ -752,6 +755,7 @@ class Date {
             out << QuantLib::io::iso_date(*self);
             return out.str();
         }
+        #endif
         BigInteger operator-(const Date& other) {
             return *self - other;
         }

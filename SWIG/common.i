@@ -20,8 +20,13 @@
 #define quantlib_common_i
 
 %{
+// Guard: when using the Scilab OO backend, scilaboo_runtime.hxx has already declared
+// namespace ext { using boost::shared_ptr; ... }.  The alias below would conflict with
+// that real-namespace declaration, so we skip it for the Scilab target.
+#ifndef SWIGSCILAB
     namespace QuantLib { namespace ext {} }
     namespace ext = QuantLib::ext;
+#endif
 %}
 #define SWIG_SHARED_PTR_NAMESPACE ext
 

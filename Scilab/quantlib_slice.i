@@ -1,0 +1,72 @@
+%module sciquantlib
+
+// Pull in all QuantLib headers first, before any common.i %{ %} blocks that use
+// QuantLib types (Error, Handle, Integer, ...).  This %{ %} block is emitted into
+// the generated wrapper before the downstream %include blocks.
+//
+// Scilab's headers define macros that clash with QuantLib names:
+//   core_math.h  : Abs, Min, Max, Log, Exp, Sqrt, Sign
+//   localization.h: _d(Domain,String) -> dgettext
+// We must #undef them before including ql/quantlib.hpp.
+%{
+#ifdef Abs
+#  undef Abs
+#endif
+#ifdef Min
+#  undef Min
+#endif
+#ifdef Max
+#  undef Max
+#endif
+#ifdef Log
+#  undef Log
+#endif
+#ifdef Exp
+#  undef Exp
+#endif
+#ifdef Sqrt
+#  undef Sqrt
+#endif
+#ifdef Sign
+#  undef Sign
+#endif
+// localization.h defines _d(Domain,String) which clashes with local Date variables in calendar.hpp
+#ifdef _d
+#  undef _d
+#endif
+#include <ql/quantlib.hpp>
+%}
+
+%include exception.i
+%exception { try { $action } catch (const std::exception& e) { SWIG_exception(SWIG_RuntimeError, e.what()); } }
+%include stl.i
+
+// Suppress %extend-only Python special methods: our OO backend calls them as native
+// C++ members but they only exist as SWIG %extend free-functions.  Suppressing avoids
+// a compile error; the methods simply won't appear on the Scilab OO object (a Task-A item).
+%ignore QuantLib::Period::__str__;
+%ignore QuantLib::Period::__repr__;
+%ignore QuantLib::Period::__neg__;
+%ignore QuantLib::Period::__eq__;
+%ignore QuantLib::Period::__ne__;
+%ignore QuantLib::Date::__str__;
+%ignore QuantLib::Date::__repr__;
+%ignore QuantLib::Date::__hash__;
+%ignore QuantLib::Date::__lt__;
+%ignore QuantLib::Date::__gt__;
+%ignore QuantLib::Date::__le__;
+%ignore QuantLib::Date::__ge__;
+%ignore QuantLib::Date::__eq__;
+%ignore QuantLib::Date::__ne__;
+%ignore QuantLib::Date::__add__;
+%ignore QuantLib::Date::__sub__;
+%ignore QuantLib::Date::__inc__;
+%ignore QuantLib::Date::__dec__;
+%ignore QuantLib::Date::__iadd__;
+%ignore QuantLib::Date::__isub__;
+// ISO() is another %extend method that doesn't exist natively
+%ignore QuantLib::Date::ISO;
+
+%include "../SWIG/common.i"
+%include "../SWIG/vectors.i"
+%include "../SWIG/date.i"
