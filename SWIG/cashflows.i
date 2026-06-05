@@ -927,7 +927,11 @@ Leg _OvernightLeg(const std::vector<Real>& nominals,
                   RateAveraging::Type averagingMethod = RateAveraging::Compound,
                   const Calendar& paymentCalendar = Calendar(),
                   const Integer paymentLag = 0,
-                  Natural lookbackDays = Null<Natural>(),
+                  // SWIGSCILAB: Scilab's ExternalObjects.h defines an enum constant
+                  // `Null` that shadows QuantLib::Null<> at global scope where this
+                  // raw helper body is emitted; fully-qualify so it resolves to the
+                  // template.
+                  Natural lookbackDays = QuantLib::Null<Natural>(),
                   Natural lockoutDays = 0,
                   bool applyObservationShift = false,
                   bool compoundSpreadDaily = false,

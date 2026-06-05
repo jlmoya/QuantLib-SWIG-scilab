@@ -393,6 +393,11 @@ class AnalyticHestonEngine : public PricingEngine {
         bool isAdaptiveIntegration() const;
     };
 
+#if !defined(SWIGSCILAB)
+    // Non-spine; the Scilab-OO backend synthesises the ctor from the declared
+    // shared_ptr signature instead of invoking this %extend adapter (which calls
+    // engine.get()), so the synthesised call mismatches OptimalAlpha(Time,const
+    // AnalyticHestonEngine*).  Not part of the European-option spine; omit it.
     class OptimalAlpha {
       public:
         %extend {
@@ -412,6 +417,7 @@ class AnalyticHestonEngine : public PricingEngine {
         Real alphaMin(Real strike) const;
         Real alphaMax(Real strike) const;
     };
+#endif
 
     AnalyticHestonEngine(const ext::shared_ptr<HestonModel>& model,
                          Size integrationOrder = 144);

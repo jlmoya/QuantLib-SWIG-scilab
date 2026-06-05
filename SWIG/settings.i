@@ -68,10 +68,15 @@ class Settings {
         bool includeReferenceDateEvents;
         ext::optional<bool> includeTodaysCashFlows;
         #elif defined(SWIGSCILAB)
-        // These are %extend (non-native) methods; the Scilab-OO backend cannot yet
-        // emit %extend method bodies (it calls self->method()).  Deferred to the
-        // %extend-emission backend task; the evaluation-date setter is needed for
-        // the Task-10 pricing scenario.
+        // The Scilab-OO backend now emits %extend method bodies (swigOOextend_*),
+        // so the evaluation-date getter/setter needed for the Task-10 pricing
+        // scenario can be exposed.
+        Date getEvaluationDate() {
+            return self->evaluationDate();
+        }
+        void setEvaluationDate(const Date& d) {
+            self->evaluationDate() = d;
+        }
         #else
         Date getEvaluationDate() {
             return self->evaluationDate();

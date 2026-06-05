@@ -91,6 +91,26 @@ namespace ext {
 %ignore QuantLib::LastFixingQuote;
 %ignore QuantLib::FuturesConvAdjustmentQuote;
 
+// Non-spine model/engine/vol classes dragged in transitively via options.i ->
+// dividends/calibratedmodel/LFM/vol-curves.  Not part of the European-option spine
+// (we only need the analytic European engine + Black-Scholes process).  Ignoring
+// them removes the constructor/extend-template wrappers that don't compile.
+// The .i files declare these with a `using QuantLib::X;` + bare `class X`, so SWIG
+// registers the unqualified name; %ignore must use the unqualified spelling.
+%ignore CmsMarketCalibration;            // ctor takes non-const lvalue refs
+%ignore AnalyticHestonEngine;            // ::OptimalAlpha ctor wants raw engine ptr; std::complex mismatches
+%ignore FdHestonHullWhiteVanillaEngine;  // unqualified HullWhite typedef
+%ignore BlackVarianceCurve;              // %extend setInterpolation default-arg overload mis-emits parameter ref
+%ignore BlackVarianceSurface;            // idem
+%ignore SwaptionVolatilityMatrix;        // %extend smileSection default-arg overload mis-emits `extr` ref
+%ignore SabrSwaptionVolatilityCube;      // %extend smileSection<> default-arg overload
+%ignore ZabrSwaptionVolatilityCube;      // %extend smileSection default-arg overload mis-emits `extr` ref
+%ignore AnalyticHestonHullWhiteEngine;   // unqualified HullWhite typedef
+%ignore AnalyticH1HWEngine;              // unqualified HullWhite typedef
+// AnalyticHestonEngine::OptimalAlpha is guarded out under SWIGSCILAB directly in
+// options.i (nested %extend ctor; %ignore of a flatnested-renamed class is not
+// honored by the OO backend).
+
 %include "../SWIG/common.i"
 %include "../SWIG/vectors.i"
 %include "../SWIG/date.i"
@@ -104,3 +124,7 @@ namespace ext {
 %include "../SWIG/marketelements.i"
 %include "../SWIG/termstructures.i"
 %include "../SWIG/exercise.i"
+%include "../SWIG/stochasticprocess.i"
+%include "../SWIG/instruments.i"
+%include "../SWIG/options.i"
+%include "../SWIG/payoffs.i"
