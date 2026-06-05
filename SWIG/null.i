@@ -22,6 +22,20 @@
 
 %include exception.i
 
+#if defined(SWIGSCILAB)
+// Scilab's ExternalObjects.h declares a global enum constant 'Null' (SAE_NULL),
+// which collides with QuantLib::Null<T>.  Don't pull QuantLib::Null into the global
+// namespace via 'using'; fully-qualify it instead.
+%{
+typedef int intOrNull;
+typedef double doubleOrNull;
+%}
+
+%inline%{
+int nullInt() { return QuantLib::Null<int>(); }
+double nullDouble() { return QuantLib::Null<double>(); }
+%}
+#else
 %{
 using QuantLib::Null;
 typedef int intOrNull;
@@ -32,6 +46,7 @@ typedef double doubleOrNull;
 int nullInt() { return Null<int>(); }
 double nullDouble() { return Null<double>(); }
 %}
+#endif
 
 #if defined(SWIGPYTHON)
 

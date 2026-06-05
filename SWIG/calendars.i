@@ -111,9 +111,11 @@ class Calendar {
     std::string name();
     bool empty();
     %extend {
+        #if !defined(SWIGSCILAB)
         std::string __str__() {
             return self->name()+" calendar";
         }
+        #endif
         #if defined(SWIGPYTHON) || defined(SWIGJAVA)
         bool operator==(const Calendar& other) {
             return (*self) == other;

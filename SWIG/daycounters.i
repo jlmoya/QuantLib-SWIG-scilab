@@ -44,9 +44,11 @@ class DayCounter {
     std::string name() const;
     bool empty();
     %extend {
+        #if !defined(SWIGSCILAB)
         std::string __str__() {
             return self->name()+" day counter";
         }
+        #endif
         #if defined(SWIGPYTHON) || defined(SWIGJAVA)
         bool operator==(const DayCounter& other) {
             return (*self) == other;

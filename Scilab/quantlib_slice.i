@@ -70,3 +70,5 @@
 %include "../SWIG/common.i"
 %include "../SWIG/vectors.i"
 %include "../SWIG/date.i"
+%include "../SWIG/calendars.i"
+%include "../SWIG/daycounters.i"
