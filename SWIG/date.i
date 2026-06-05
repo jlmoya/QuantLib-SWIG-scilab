@@ -298,9 +298,11 @@ class Period {
     Frequency frequency() const;
     Period normalized() const;
     %extend {
+        #if !defined(SWIGSCILAB)
         Period(const std::string& str) {
             return new Period(PeriodParser::parse(str));
         }
+        #endif
         #if !defined(SWIGSCILAB)
         std::string __str__() {
             std::ostringstream out;
@@ -717,12 +719,14 @@ class Date {
     Date operator+(const Period&) const;
     Date operator-(const Period&) const;
     %extend {
+        #if !defined(SWIGSCILAB)
         Date(const std::string& str, std::string fmt) {
             return new Date(DateParser_parse(str, fmt));
         }
         Integer weekdayNumber() {
             return int(self->weekday());
         }
+        #endif
         #if !defined(SWIGSCILAB)
         std::string __str__() {
             std::ostringstream out;
