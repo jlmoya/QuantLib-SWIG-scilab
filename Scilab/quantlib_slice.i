@@ -35,6 +35,16 @@
 #  undef _d
 #endif
 #include <ql/quantlib.hpp>
+
+// The Scilab-OO runtime (scilaboo_runtime.hxx, included earlier) declares its own
+// `namespace ext` with only the boost smart-pointer aliases (it cannot depend on
+// QuantLib). QuantLib code wrapped here uses ext::optional / ext::nullopt / ext::function
+// etc. from QuantLib::ext. Now that <ql/quantlib.hpp> is included, fold those names into
+// the global `ext` namespace so the generated wrappers compile under SWIGSCILAB.
+namespace ext {
+    using QuantLib::ext::optional;
+    using QuantLib::ext::nullopt;
+}
 %}
 
 %include exception.i
