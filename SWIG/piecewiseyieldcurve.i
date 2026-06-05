@@ -40,9 +40,12 @@ struct _IterativeBootstrap {
     Real maxFactor, minFactor;
     bool dontThrow;
     Size dontThrowSteps, maxEvaluations;
-    _IterativeBootstrap(double accuracy = Null<double>(),
-                        double minValue = Null<double>(),
-                        double maxValue = Null<double>(),
+    // SWIGSCILAB: Scilab's ExternalObjects.h defines an enum constant `Null` that
+    // shadows QuantLib::Null<> at the global scope where this raw helper body is
+    // emitted; fully-qualify so it resolves to the template.
+    _IterativeBootstrap(double accuracy = QuantLib::Null<double>(),
+                        double minValue = QuantLib::Null<double>(),
+                        double maxValue = QuantLib::Null<double>(),
                         Size maxAttempts = 1,
                         Real maxFactor = 2.0,
                         Real minFactor = 2.0,
@@ -216,13 +219,13 @@ struct _GlobalBootstrap {
     double accuracy;
     ext::shared_ptr<OptimizationMethod> optimizer;
     ext::shared_ptr<EndCriteria> endCriteria;
-    _GlobalBootstrap(double accuracy = Null<double>(),
+    _GlobalBootstrap(double accuracy = QuantLib::Null<double>(),
                      ext::shared_ptr<OptimizationMethod> optimizer = nullptr,
                      ext::shared_ptr<EndCriteria> endCriteria = nullptr)
     : accuracy(accuracy), optimizer(optimizer), endCriteria(endCriteria) {}
    _GlobalBootstrap(const std::vector<ext::shared_ptr<RateHelper> >& additionalHelpers,
                     const std::vector<Date>& additionalDates,
-                    double accuracy = Null<double>(),
+                    double accuracy = QuantLib::Null<double>(),
                     ext::shared_ptr<OptimizationMethod> optimizer = nullptr,
                     ext::shared_ptr<EndCriteria> endCriteria = nullptr)
    : additionalHelpers(additionalHelpers), additionalDates(additionalDates), accuracy(accuracy),

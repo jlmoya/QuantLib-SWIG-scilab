@@ -132,6 +132,20 @@ typedef int    intOrNull;
 // options.i (nested %extend ctor; %ignore of a flatnested-renamed class is not
 // honored by the OO backend).
 
+// --- Task 11 (curve slice) non-spine classes dragged in by ratehelpers.i ->
+// swap.i and the inflation volatility templates.  Each is a %extend-ctor class whose
+// hand-written %extend ctor body constructs the object via a signature the OO backend
+// cannot reproduce as make_shared<X>(args) (it emits the %extend arg list, not the
+// real ctor), so make_shared fails to compile.  None are part of the deposit-only
+// PiecewiseFlatForward curve spine; ignore the class templates/classes so no ctor
+// gateway is emitted.
+%ignore VanillaSwap;
+%ignore DiscountingSwapEngine;
+%ignore KInterpolatedYoYOptionletVolatilitySurface;
+%ignore QuantLib::VanillaSwap;
+%ignore QuantLib::DiscountingSwapEngine;
+%ignore QuantLib::KInterpolatedYoYOptionletVolatilitySurface;
+
 %include "../SWIG/common.i"
 %include "../SWIG/vectors.i"
 %include "../SWIG/date.i"
@@ -149,6 +163,12 @@ typedef int    intOrNull;
 %include "../SWIG/instruments.i"
 %include "../SWIG/options.i"
 %include "../SWIG/payoffs.i"
+
+// --- Yield-curve bootstrap spine (Task 11) ----------------------------------
+%include "../SWIG/indexes.i"
+%include "../SWIG/scheduler.i"
+%include "../SWIG/ratehelpers.i"
+%include "../SWIG/piecewiseyieldcurve.i"
 
 // --- Evaluation-date accessor (Task 10) -------------------------------------
 // QuantLib's global evaluation date is reached via the Settings singleton
