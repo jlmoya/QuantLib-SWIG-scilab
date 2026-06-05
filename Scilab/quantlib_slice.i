@@ -72,3 +72,8 @@
 %include "../SWIG/date.i"
 %include "../SWIG/calendars.i"
 %include "../SWIG/daycounters.i"
+%include "../SWIG/currencies.i"
+%include "../SWIG/interestrate.i"
+%include "../SWIG/observer.i"
+%include "../SWIG/lazyobject.i"
+%include "../SWIG/settings.i"

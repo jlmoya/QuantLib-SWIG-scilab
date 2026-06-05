@@ -89,11 +89,13 @@ class InterestRate {
                                 const Date& refStart = Date(),
                                 const Date& refEnd = Date()) const;
     %extend {
+        #if !defined(SWIGSCILAB)
         std::string __str__() {
             std::ostringstream out;
             out << *self;
             return out.str();
         }
+        #endif
     }
 };
 

@@ -55,9 +55,11 @@ class Currency {
     bool empty() const;
     const Currency& triangulationCurrency() const;
     %extend {
+        #if !defined(SWIGSCILAB)
         std::string __str__() {
             return self->name();
         }
+        #endif
         #if defined(SWIGPYTHON) || defined(SWIGJAVA)
         bool operator==(const Currency& other) {
             return (*self) == other;
