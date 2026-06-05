@@ -67,6 +67,20 @@
 // ISO() is another %extend method that doesn't exist natively
 %ignore QuantLib::Date::ISO;
 
+// Non-spine index/quote types pulled in transitively by marketelements/indexes.i.
+// Their constructors take shared_ptr<Derived> args (e.g. shared_ptr<Index>) whose
+// stored hierarchy-root cast (to Observable) does not match the ctor signature.
+// They are not part of the European-option spine; ignore them so the slice links.
+// (A backend cast-to-declared-param-type would generalise this; deferred.)
+%ignore SwapIndex;
+%ignore SwapSpreadIndex;
+%ignore LastFixingQuote;
+%ignore FuturesConvAdjustmentQuote;
+%ignore QuantLib::SwapIndex;
+%ignore QuantLib::SwapSpreadIndex;
+%ignore QuantLib::LastFixingQuote;
+%ignore QuantLib::FuturesConvAdjustmentQuote;
+
 %include "../SWIG/common.i"
 %include "../SWIG/vectors.i"
 %include "../SWIG/date.i"
@@ -78,3 +92,5 @@
 %include "../SWIG/lazyobject.i"
 %include "../SWIG/settings.i"
 %include "../SWIG/marketelements.i"
+%include "../SWIG/termstructures.i"
+%include "../SWIG/exercise.i"
