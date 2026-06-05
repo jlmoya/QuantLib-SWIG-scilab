@@ -114,6 +114,20 @@ typedef int    intOrNull;
 %ignore ZabrSwaptionVolatilityCube;      // %extend smileSection default-arg overload mis-emits `extr` ref
 %ignore AnalyticHestonHullWhiteEngine;   // unqualified HullWhite typedef
 %ignore AnalyticH1HWEngine;              // unqualified HullWhite typedef
+// Monte-Carlo engine %template instantiations (MCEuropeanEngine<PseudoRandom>, ...).
+// Now that the OO backend emits ctors for domain %template classes (needed for the
+// Handle<T> spine), these MC engine templates also try to emit ctors -- but their
+// builder-style ctor signatures (Size/bool/BigNatural mixes with defaulted args)
+// do not round-trip through the OO ctor path and fail to compile.  They are NOT part
+// of the analytic European-option spine; ignore the underlying class templates so no
+// ctor gateway is emitted for any of their %template instantiations.
+%ignore MCEuropeanEngine;
+%ignore MCAmericanEngine;
+%ignore MCEuropeanHestonEngine;
+%ignore MCDigitalEngine;
+%ignore MCForwardEuropeanBSEngine;
+%ignore MCForwardEuropeanHestonEngine;
+%ignore MCEuropeanGJRGARCHEngine;
 // AnalyticHestonEngine::OptimalAlpha is guarded out under SWIGSCILAB directly in
 // options.i (nested %extend ctor; %ignore of a flatnested-renamed class is not
 // honored by the OO backend).
@@ -135,3 +149,22 @@ typedef int    intOrNull;
 %include "../SWIG/instruments.i"
 %include "../SWIG/options.i"
 %include "../SWIG/payoffs.i"
+
+// --- Evaluation-date accessor (Task 10) -------------------------------------
+// QuantLib's global evaluation date is reached via the Settings singleton
+// (Settings::instance().evaluationDate()).  The Scilab-OO backend does not yet
+// emit static methods (Settings::instance()) or global free functions, so the
+// singleton is unreachable from Scilab through the normal path.  Expose a tiny
+// helper CLASS instead: ordinary ctor + member methods ARE emitted by the OO
+// backend, and they proxy to the Settings singleton.  This lets the pricing
+// scenario pin a fixed, reproducible evaluation date.
+%inline %{
+namespace QuantLib {
+class EvalDate {
+public:
+    EvalDate() {}
+    void set(const Date& d) { Settings::instance().evaluationDate() = d; }
+    Date get() const { return Settings::instance().evaluationDate(); }
+};
+}
+%}
