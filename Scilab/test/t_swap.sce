@@ -4,7 +4,7 @@
 // links the backend against.
 //
 // Scenario:
-//   eval date     = 2021-06-01 (TARGET-adjusted, pinned via the EvalDate helper)
+//   eval date     = 2021-06-01 (TARGET-adjusted, pinned via Settings_instance().setEvaluationDate)
 //   term struct   = flat FlatForward(2, TARGET, 0.007, Actual365Fixed), wrapped as
 //                   a YieldTermStructureHandle, used for BOTH forwarding + discounting
 //   index         = Euribor6M(handle)
@@ -51,7 +51,9 @@ dc365 = new_Actual365Fixed();
 cal   = new_TARGET();
 
 // pin the global evaluation date (TARGET-adjusted 2021-06-01 == 2021-06-01, a Tuesday)
-ed = new_EvalDate(); ed.set(cal.adjust(new_Date(1, 6, 2021)));
+// via the real Settings singleton: Settings_instance() returns Settings& stored as a
+// borrowed (non-owning) handle, so setEvaluationDate mutates the ONE real singleton.
+Settings_instance().setEvaluationDate(cal.adjust(new_Date(1, 6, 2021)));
 
 // flat 0.7% forwarding + discounting curve (the generated FlatForward gateway takes
 // a plain double rate, not a QuoteHandle; a flat 0.007 curve is identical either way)

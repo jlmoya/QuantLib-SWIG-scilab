@@ -24,7 +24,7 @@ Days = 0; Months = 2; ModifiedFollowing = 1; Continuous = 2; Annual = 1;
 settlementDays = 2;
 
 today = new_Date(15, 6, 2023);
-ed = new_EvalDate(); ed.set(today);     // pin the global evaluation date
+Settings_instance().setEvaluationDate(today);     // pin the global evaluation date
 
 dc  = new_Actual360();
 cal = new_TARGET();

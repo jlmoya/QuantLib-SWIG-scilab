@@ -29,7 +29,7 @@ settlementDays = 2;
 
 today    = new_Date(15, 6, 2023);
 exercise = new_Date(15, 6, 2024);
-ed = new_EvalDate(); ed.set(today);        // pin the global evaluation date
+Settings_instance().setEvaluationDate(today);        // pin the global evaluation date
 
 // --- risk-free TS: bootstrap the deposit curve (as t_curve.sce) -------------
 dcDep = new_Actual360();

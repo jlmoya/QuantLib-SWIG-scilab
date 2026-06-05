@@ -155,7 +155,6 @@ typedef int    intOrNull;
 %ignore LazyObject::forwardFirstNotificationOnly;   // non-static in HB 1.42.1
 %ignore LazyObject::alwaysForwardNotifications;     // non-static in HB 1.42.1
 %ignore LazyObject::forwardsAllNotifications;       // not present in HB 1.42.1
-%ignore Settings::instance;                    // singleton: returns Settings& (copy ctor deleted)
 %ignore IndexManager::instance;                // singleton: returns IndexManager& (copy ctor deleted)
 %ignore IborCoupon::createAtParCoupons;        // not present in HB 1.42.1
 %ignore IborCoupon::createIndexedCoupons;      // not present in HB 1.42.1
@@ -197,20 +196,9 @@ typedef int    intOrNull;
 %include "../SWIG/swap.i"
 
 // --- Evaluation-date accessor (Task 10) -------------------------------------
-// QuantLib's global evaluation date is reached via the Settings singleton
-// (Settings::instance().evaluationDate()).  The Scilab-OO backend does not yet
-// emit static methods (Settings::instance()) or global free functions, so the
-// singleton is unreachable from Scilab through the normal path.  Expose a tiny
-// helper CLASS instead: ordinary ctor + member methods ARE emitted by the OO
-// backend, and they proxy to the Settings singleton.  This lets the pricing
-// scenario pin a fixed, reproducible evaluation date.
-%inline %{
-namespace QuantLib {
-class EvalDate {
-public:
-    EvalDate() {}
-    void set(const Date& d) { Settings::instance().evaluationDate() = d; }
-    Date get() const { return Settings::instance().evaluationDate(); }
-};
-}
-%}
+// QuantLib's global evaluation date is reached via the Settings singleton.
+// The Scilab-OO backend now emits the static accessor Settings::instance()
+// (returning Settings&, stored as a borrowed/non-owning handle) plus the
+// %extend setEvaluationDate/getEvaluationDate methods from settings.i, so the
+// pricing scenarios pin the evaluation date through the real singleton via
+// Settings_instance().setEvaluationDate(date) -- no helper class needed.

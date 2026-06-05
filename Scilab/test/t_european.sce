@@ -23,7 +23,7 @@ Option_Call = 1;   // QuantLib::Option::Call
 today    = new_Date(4, 6, 2026);
 exercise = new_Date(4, 6, 2027);
 
-ed = new_EvalDate(); ed.set(today);   // pin the global evaluation date
+Settings_instance().setEvaluationDate(today);   // pin the global evaluation date
 
 dc  = new_Actual365Fixed();
 cal = new_TARGET();
