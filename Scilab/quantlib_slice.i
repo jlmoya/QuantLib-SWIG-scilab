@@ -51,6 +51,13 @@ namespace ext {
 %exception { try { $action } catch (const std::exception& e) { SWIG_exception(SWIG_RuntimeError, e.what()); } }
 %include stl.i
 
+// Make doubleOrNull/intOrNull visible to SWIG as plain double/int so that
+// parameters of those types (e.g. SimpleQuote::setValue) are marshalled as
+// doubles by the Scilab-OO backend.  null.i uses %{ %} blocks (C code only)
+// for SWIGSCILAB, so SWIG itself never sees the typedefs without this.
+typedef double doubleOrNull;
+typedef int    intOrNull;
+
 // Suppress %extend-only Python special methods: our OO backend calls them as native
 // C++ members but they only exist as SWIG %extend free-functions.  Suppressing avoids
 // a compile error; the methods simply won't appear on the Scilab OO object (a Task-A item).
