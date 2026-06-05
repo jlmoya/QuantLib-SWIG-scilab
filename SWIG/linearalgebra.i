@@ -326,11 +326,13 @@ class Array {
     Array(const Array&);
     Size size() const;
     %extend {
+        #if !defined(SWIGSCILAB)
         std::string __str__() {
             std::ostringstream out;
             out << *self;
             return out.str();
         }
+        #endif
         #if defined(SWIGPYTHON) || defined(SWIGJAVA)
         bool operator==(const Array& other) {
             return (*self) == other;
@@ -509,11 +511,13 @@ class Matrix {
     Size rows() const;
     Size columns() const;
     %extend {
+        #if !defined(SWIGSCILAB)
         std::string __str__() {
             std::ostringstream out;
             out << *self;
             return out.str();
         }
+        #endif
         #if defined(SWIGPYTHON)
         Matrix __add__(const Matrix& m) {
             return *self+m;

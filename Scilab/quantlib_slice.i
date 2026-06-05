@@ -77,3 +77,4 @@
 %include "../SWIG/observer.i"
 %include "../SWIG/lazyobject.i"
 %include "../SWIG/settings.i"
+%include "../SWIG/marketelements.i"
