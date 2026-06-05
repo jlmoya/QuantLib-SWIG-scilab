@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Phase-2a acceptance: build the QuantLib slice + run the pricing scenarios against goldens.
+# Phase-2a/2b acceptance: build the QuantLib slice + run the pricing scenarios against goldens.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"                  # .../quantlib-swig/Scilab/test
 ROOT="$(cd "$HERE/../../.." && pwd)"                    # .../sciQuantLib  (superproject)
@@ -8,7 +8,7 @@ source "$ROOT/swig-oo/env.sh"
 echo "Building the QuantLib slice (swig -scilab -oo; zero hand-written per-class glue) ..."
 ( cd "$HERE/.." && bash build.sh ) >/dev/null 2>&1 || { echo "BUILD FAIL"; exit 1; }
 fail=0
-for t in t_european t_curve t_priced_on_curve; do
+for t in t_european t_curve t_priced_on_curve t_swap; do
   got="$(bash "$SPIKES/scilab-run.sh" "$HERE/$t.sce" 2>&1 | sed -n '/RESULT-BEGIN/,/RESULT-END/p')"
   if diff <(printf '%s\n' "$got") "$HERE/../expected/$t.out" >/dev/null 2>&1; then
     echo "PASS $t"

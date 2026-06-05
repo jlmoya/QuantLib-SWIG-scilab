@@ -23,34 +23,28 @@
 // 1% fixed, so the payer NPV is negative and the fair rate sits at ~0.7028%.
 //
 // STATUS (Task 7): the VanillaSwap %extend ctor works -- the 9-arg form (omitting the
-// trailing ext::optional<bool> withIndexedCoupons) constructs the swap correctly, and
-// every public field round-trips (verified via getters: nominal=1e6, fixedRate=0.01,
-// spread=0, type=Payer, iborIndex().tenor()=6mo "Euribor6M Actual/360",
-// floatingSchedule() start=2021-06-03/end=2031-06-03).  HOWEVER sw.NPV() throws inside
-// QuantLib's DiscountingSwapEngine -> CashFlows::npvbps for the fixed leg:
-//   "1st leg: d1 (June 7th, 2021) later than d2 (June 7th, 2021)"
-// i.e. InterestRate::compoundFactor sees a degenerate accrual period whose two dates
-// are the same calendar day but differ in the high-resolution time component.  The
-// Homebrew QuantLib 1.42.1 is built with QL_HIGH_RESOLUTION_DATE; the identical scenario
-// (byte-for-byte same eval date / curve / index / schedules) prices cleanly in the
-// standalone C++ golden, and every individual piece round-trips in Scilab (eval date and
-// index value/maturity dates all read fractionOfDay()==0).  The failure only manifests
-// during in-process pricing through the loaded slice; it is NOT an argument-marshaling
-// bug (the constructed swap is provably correct).  Pricing is therefore BLOCKED pending
-// a dedicated fix; this file is intentionally NOT wired into run_all.sh so the Phase-2a
-// acceptance gate stays green.  See the commit message / task report for full triage.
+// trailing ext::optional<bool> withIndexedCoupons) constructs the swap correctly, every
+// public field round-trips, and the swap PRICES, matching the golden.  The earlier
+// "1st leg: d1==d2 (June 7th, 2021)" NPV failure was a SCENARIO bug: the TimeUnit enum
+// codes were wrong (Years=5 is actually TimeUnit::Minutes; the real value is Years=3).
+// Period(1, Minutes) made the annual fixed schedule advance one minute per step, yielding
+// millions of degenerate intraday "dates" all on June 3rd whose accrual period start==end
+// (same calendar day, differing high-resolution time) -- which is exactly what tripped
+// InterestRate::compoundFactor.  With Years=3 the schedule is the intended 1Y/6M grid and
+// NPV/fairRate match golden_swap.cpp (npv=-28598.50, fair=0.007028, parnpv~0).
 
 exec(get_absolute_file_path("t_swap.sce") + "../out/loader.sce", -1);
 mprintf("RESULT-BEGIN\n");
 
 // QuantLib enum codes: BusinessDayConvention ModifiedFollowing=1 ; DateGeneration
 // Backward=0 ; VanillaSwap(Swap::Type) Payer=1 ; Thirty360::Convention BondBasis=1 ;
-// TimeUnit Years=5, Months=2.
+// TimeUnit { Days=0, Weeks=1, Months=2, Years=3, Hours=4, Minutes=5, ... } so
+// Years=3, Months=2 (the earlier Years=5 was Minutes -> degenerate intraday schedule).
 ModifiedFollowing = 1;
 DateGeneration_Backward = 0;
 VanillaSwap_Payer = 1;
 Thirty360_BondBasis = 1;
-Years = 5; Months = 2;
+Years = 3; Months = 2;
 settlementDays = 2;
 
 dc365 = new_Actual365Fixed();
