@@ -151,14 +151,14 @@ typedef int    intOrNull;
 // spine; %ignore them so no static gateway is emitted.
 // The .i files declare these classes with `using QuantLib::X;` + bare `class X`,
 // so SWIG registers the unqualified spelling; member %ignore must use it too.
-%ignore DateParser::parse;                     // not present in HB 1.42.1 headers
+%ignore DateParser::parse;                     // present+static; emitted gateway failed to build (revisit 2b-2)
 %ignore LazyObject::forwardFirstNotificationOnly;   // non-static in HB 1.42.1
 %ignore LazyObject::alwaysForwardNotifications;     // non-static in HB 1.42.1
-%ignore LazyObject::forwardsAllNotifications;       // not present in HB 1.42.1
+%ignore LazyObject::forwardsAllNotifications;       // non-static in HB 1.42.1
 %ignore IndexManager::instance;                // singleton: returns IndexManager& (copy ctor deleted)
-%ignore IborCoupon::createAtParCoupons;        // not present in HB 1.42.1
-%ignore IborCoupon::createIndexedCoupons;      // not present in HB 1.42.1
-%ignore IborCoupon::usingAtParCoupons;         // not present in HB 1.42.1
+%ignore IborCoupon::createAtParCoupons;        // non-static in HB 1.42.1
+%ignore IborCoupon::createIndexedCoupons;      // non-static in HB 1.42.1
+%ignore IborCoupon::usingAtParCoupons;         // non-static in HB 1.42.1
 %ignore FdBlackScholesVanillaEngine::make;     // builder ::make not present in HB 1.42.1
 %ignore FdHestonVanillaEngine::make;           // builder ::make not present in HB 1.42.1
 %ignore ZeroCouponInflationSwapHelper::forDates;  // not present in HB 1.42.1
