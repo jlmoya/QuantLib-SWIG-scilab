@@ -146,6 +146,32 @@ typedef int    intOrNull;
 %ignore QuantLib::DiscountingSwapEngine;
 %ignore QuantLib::KInterpolatedYoYOptionletVolatilitySurface;
 
+// --- Phase-2b-1: API-mismatch static members surfaced now that the OO backend
+// emits static-member gateways.  Each of these statics is declared in the SWIG .i
+// interface files but does not exist (or has a non-instantiable signature) in the
+// Homebrew QuantLib 1.42.1 headers, so its emitted sci_<Class>_<method> gateway
+// fails to compile.  None are part of the European-option / curve / swap pricing
+// spine; %ignore them so no static gateway is emitted.
+// The .i files declare these classes with `using QuantLib::X;` + bare `class X`,
+// so SWIG registers the unqualified spelling; member %ignore must use it too.
+%ignore DateParser::parse;                     // not present in HB 1.42.1 headers
+%ignore LazyObject::forwardFirstNotificationOnly;   // non-static in HB 1.42.1
+%ignore LazyObject::alwaysForwardNotifications;     // non-static in HB 1.42.1
+%ignore LazyObject::forwardsAllNotifications;       // not present in HB 1.42.1
+%ignore Settings::instance;                    // singleton: returns Settings& (copy ctor deleted)
+%ignore IndexManager::instance;                // singleton: returns IndexManager& (copy ctor deleted)
+%ignore IborCoupon::createAtParCoupons;        // not present in HB 1.42.1
+%ignore IborCoupon::createIndexedCoupons;      // not present in HB 1.42.1
+%ignore IborCoupon::usingAtParCoupons;         // not present in HB 1.42.1
+%ignore FdBlackScholesVanillaEngine::make;     // builder ::make not present in HB 1.42.1
+%ignore FdHestonVanillaEngine::make;           // builder ::make not present in HB 1.42.1
+%ignore ZeroCouponInflationSwapHelper::forDates;  // not present in HB 1.42.1
+%ignore YearOnYearInflationSwapHelper::forDates;  // not present in HB 1.42.1
+%ignore FraRateHelper::forDates;               // not present in HB 1.42.1
+%ignore SwapRateHelper::forDates;              // not present in HB 1.42.1
+%ignore OISRateHelper::forDates;               // not present in HB 1.42.1
+%ignore FxSwapRateHelper::forDates;            // not present in HB 1.42.1
+
 %include "../SWIG/common.i"
 %include "../SWIG/vectors.i"
 %include "../SWIG/date.i"
