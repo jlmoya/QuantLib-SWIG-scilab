@@ -139,11 +139,8 @@ typedef int    intOrNull;
 // real ctor), so make_shared fails to compile.  None are part of the deposit-only
 // PiecewiseFlatForward curve spine; ignore the class templates/classes so no ctor
 // gateway is emitted.
-%ignore VanillaSwap;
-%ignore DiscountingSwapEngine;
+// VanillaSwap + DiscountingSwapEngine UN-ignored in Task 6 (swap surface).
 %ignore KInterpolatedYoYOptionletVolatilitySurface;
-%ignore QuantLib::VanillaSwap;
-%ignore QuantLib::DiscountingSwapEngine;
 %ignore QuantLib::KInterpolatedYoYOptionletVolatilitySurface;
 
 // --- Phase-2b-1: API-mismatch static members surfaced now that the OO backend
@@ -195,6 +192,9 @@ typedef int    intOrNull;
 %include "../SWIG/scheduler.i"
 %include "../SWIG/ratehelpers.i"
 %include "../SWIG/piecewiseyieldcurve.i"
+
+// --- Vanilla-swap surface (Task 6) ------------------------------------------
+%include "../SWIG/swap.i"
 
 // --- Evaluation-date accessor (Task 10) -------------------------------------
 // QuantLib's global evaluation date is reached via the Settings singleton
