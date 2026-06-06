@@ -233,6 +233,43 @@ typedef int    intOrNull;
 %ignore OISRateHelper::forDates;               // not present in HB 1.42.1
 %ignore FxSwapRateHelper::forDates;            // not present in HB 1.42.1
 
+// --- Phase-2b-2 (model batch): CalibratedModel::calibrate / value are BLOCKED ----
+// CalibratedModel::calibrate(const std::vector<ext::shared_ptr<CalibrationHelper>>&,
+// OptimizationMethod&, const EndCriteria&, ...) and value(const Array&, const
+// std::vector<ext::shared_ptr<CalibrationHelper>>&) both take a vector-of-shared_ptr
+// (vecobj) as a METHOD argument.  The OO backend marshals vecobj/vecvalobj ONLY as a
+// CTOR argument (rebuilt by value in the ctor gateway); as a METHOD/STATIC arg the
+// framework-invoke path cannot reconstruct it, so the emitted gateway is an erroring
+// stub that throws "CalibratedModel::calibrate uses an unsupported type (not yet bound)"
+// when called (empirically confirmed: a HullWhite + 4 real SwaptionHelpers +
+// JamshidianSwaptionEngine + LevenbergMarquardt + EndCriteria setup builds and the
+// helpers compute marketValue() fine, but the calibrate(...) call throws).  NO Scilab
+// callback is involved (the calibration objective is internal to C++); the SOLE blocker
+// is the helper-vector METHOD arg (the OptimizationMethod& non-const-ref is a secondary
+// one).  These %ignores are inherited across the model hierarchy (HullWhite/Vasicek/G2/
+// Gsr/MarkovFunctional/...), removing the broken stubs from the OO surface.  Models are
+// still fully usable with EXPLICIT parameters (the ctor a/sigma/...), and every
+// CalibrationHelper computes its market/model value + the analytic engines price -- only
+// the optimizer-driven parameter fit is unreachable from Scilab.
+// 2b-2: needs vecobj-as-METHOD-arg marshalling AND non-const-ref (OptimizationMethod&)
+// method-arg binding (backend).
+%ignore QuantLib::CalibratedModel::calibrate;
+%ignore QuantLib::CalibratedModel::value;
+%ignore CalibratedModel::calibrate;
+%ignore CalibratedModel::value;
+// Gsr / MarkovFunctional re-declare calibrate (+ Gsr::calibrateVolatilitiesIterative)
+// with the same vecobj-method-arg + OptimizationMethod& signature -> same erroring stub.
+%ignore QuantLib::Gsr::calibrate;
+%ignore QuantLib::Gsr::value;
+%ignore QuantLib::Gsr::calibrateVolatilitiesIterative;
+%ignore Gsr::calibrate;
+%ignore Gsr::value;
+%ignore Gsr::calibrateVolatilitiesIterative;
+%ignore QuantLib::MarkovFunctional::calibrate;
+%ignore QuantLib::MarkovFunctional::value;
+%ignore MarkovFunctional::calibrate;
+%ignore MarkovFunctional::value;
+
 %include "../SWIG/common.i"
 %include "../SWIG/vectors.i"
 // linearalgebra: Array / Matrix value types + SVD / SymmetricSchurDecomposition +
@@ -618,6 +655,118 @@ class DiscountingFxForwardEngine : public PricingEngine {
 %ignore QuantLib::FloatFloatSwaption;
 %include "../SWIG/swaption.i"
 
+// --- Phase-2b-2 (model batch): calibration helpers --------------------------
+// calibrationhelpers.i: BlackCalibrationHelper (abstract base) + SwaptionHelper /
+// CapHelper / HestonModelHelper + CalibrationHelperVector / BlackCalibrationHelperVector
+// %templates.  calibratedmodel.i (CalibrationHelper base + CalibratedModel) was already
+// pulled in transitively via bonds.i->shortratemodels.i; this is the canonical entry
+// point for the helper instruments themselves (the #ifndef guard makes the transitive
+// calibratedmodel.i re-pull a no-op).
+//   * SwaptionHelper ctors take Period/Date + Handle<Quote> vol + ext::shared_ptr<IborIndex>
+//     + DayCounter/Handle<YieldTermStructure> by value + a CalibrationErrorType enum and
+//     several Null<Real>()/Null<Size>() defaulted Real/Natural trailing args -> all
+//     supported (the Null<> defaults are qualified by the backend in the ctor gateway).
+//     Its %extend times() returns std::vector<Time> (method vec return -> erroring stub),
+//     but the named %extend scalars swaptionExpiryDate()/swaptionStrike()/swaptionNominal()/
+//     swaptionMaturityDate() and underlying()/swaption() bind+work.
+//   * CapHelper / HestonModelHelper ctors are likewise shared_ptr/Handle/by-value -> clean.
+//   * BlackCalibrationHelper named methods (marketValue/modelValue/calibrationError/
+//     blackPrice/impliedVolatility/volatility/volatilityType/setPricingEngine) bind.
+//   * The as_black_helper/as_swaption_helper %inline casts are GLOBAL free functions ->
+//     dropped in OO mode (functionWrapper returns early); not needed (the concrete
+//     SwaptionHelper object already carries the BlackCalibrationHelper methods).
+%include "../SWIG/calibrationhelpers.i"
+
+// --- Phase-2b-2 (model batch): Gaussian 1-D models --------------------------
+// gaussian1dmodel.i: Gaussian1dModel (abstract base, TermStructureConsistentModel) +
+// Gsr + MarkovFunctional + the Gaussian1dCapFloorEngine / Gaussian1dSwaptionEngine /
+// Gaussian1dJamshidianSwaptionEngine engines.
+//   * Gsr's primary ctor takes Handle<YieldTermStructure> + std::vector<Date>
+//     (vecvalobj ctor arg -> supported via list of Date _EObj) + two
+//     std::vector<Handle<Quote>> (volatilities/reversions) + Real T -> all supported.
+//     reversion()/volatility()/params() return Array (qlarray return -> supported);
+//     the Gaussian1dModel base numeraire(t,...)/zerobond(T,...) take Time/Real/Handle ->
+//     bound + drivable.
+//   * MarkovFunctional binds as a type; its swaption-smile ctor needs
+//     shared_ptr<SwapIndex> (SwapIndex is %ignored slice-wide) and its caplet-smile ctor
+//     needs Handle<OptionletVolatilityStructure> + vector<Date>; constructed objects are
+//     the calibration target, not the smoke-test focus.
+//   * Gaussian1dModel::swapRate / swapAnnuity take shared_ptr<SwapIndex> with a
+//     ext::shared_ptr<SwapIndex>() default; SwapIndex is %ignored, so those two methods
+//     reference an unbound pointee.  %ignore them (the model's zerobond/numeraire/
+//     forwardRate surface is the bound, drivable part).  2b-2: SwapIndex is slice-wide
+//     %ignore'd (shared_ptr<Derived> ctor cast gap).
+//   * calibrate(...) / calibrateVolatilitiesIterative(...) take a
+//     std::vector<shared_ptr<(Black)CalibrationHelper>> as a METHOD arg (vecobj-as-
+//     method-arg -> erroring stub; ctor-only capability) + an OptimizationMethod& -> the
+//     in-model calibration driver is not callable from Scilab (same vecobj-method-arg gap
+//     as CalibratedModel::calibrate).  2b-2: needs vecobj-as-method-arg marshalling.
+%ignore QuantLib::Gaussian1dModel::swapRate;
+%ignore QuantLib::Gaussian1dModel::swapAnnuity;
+%ignore Gaussian1dModel::swapRate;
+%ignore Gaussian1dModel::swapAnnuity;
+%include "../SWIG/gaussian1dmodel.i"
+
+// --- Phase-2b-2 (model batch): market-model / LMM machinery -----------------
+// lmm.i (HB QuantLib 1.42.1): this is the MARKET-MODEL library, NOT the older
+// LiborForwardModel / LfmCovarianceParameterization / LmLinearExponentialVolatility-
+// Model surface (those classes are not in HB QL 1.42.1's lmm.i -> API mismatch, reported).
+// Bound classes: EvolutionDescription, MarketModel (abstract) / MarketModelFactory,
+// PiecewiseConstantCorrelation (abstract) / ExponentialForwardCorrelation, CurveState
+// (abstract) / LMMCurveState, LMMDriftCalculator, MarketModelEvolver (abstract) /
+// LogNormalFwdRateIpc, AbcdVol, AbcdMathFunction / AbcdFunction.
+//   * EvolutionDescription %extend ctor takes std::vector<Time> (vec) + a
+//     std::vector<std::pair<unsigned,unsigned>> relevanceRates (defaulted {}); the
+//     vector<pair> arg has no Scilab marshalling, but the defaulted overload (rateTimes
+//     only) emits and constructs.  numberOfRates()/numberOfSteps() bind.
+//   * LMMCurveState(vector<Time>) + forwardRate(i)/discountRatio(i,j)/swapRate(begin,end)/
+//     coterminalSwapRate(i) (all scalar Size args, Real return) BIND + are drivable.
+//     setOnForwardRates(vector<Rate>,Size) takes a vector METHOD arg -> erroring stub.
+//   * ExponentialForwardCorrelation(vector<Time>,Real,Real,Real,vector<Time>) +
+//     correlation(i) (Matrix return -> qlmatrix) + numberOfRates() bind.
+//   * AbcdMathFunction / AbcdFunction: scalar ctors (Real a,b,c,d) + the NAMED scalar
+//     methods (maximumLocation/maximumValue/longTermValue/derivative/primitive/
+//     definiteIntegral/a/b/c/d ; AbcdFunction adds maximumVolatility/covariance/
+//     volatility/variance/instantaneous*) BIND + are smoke-tested vs native.  The
+//     primary evaluation operator()(t) has NO %rename for Scilab -> not callable as a
+//     named method (operator()->named-method backend gap; same as distributions/
+//     interpolation).  The vector<Real>-returning getters (coefficients()/
+//     definiteIntegralCoefficients()/...) are method vec returns -> erroring stubs.
+//   * MarketModel/CurveState getters returning const vector<...>& or Matrix& (initialRates/
+//     displacements/timeDependentVolatility/forwardRates/...) are method vec/vecobj
+//     returns -> erroring stubs (Matrix& returns DO marshal via qlmatrix).
+//   * LMMDriftCalculator::compute*(...) all take a NON-CONST std::vector<Real>& drifts
+//     out-param -> the OO backend marshals a vector method arg as a temporary, which
+//     cannot bind to a non-const lvalue ref -> emitted gateway fails to COMPILE.  The
+//     same applies to MarketModelEvolver (its driver methods need a CurveState& and the
+//     factory plumbing).  %ignore the non-const-vector& compute* members.  2b-2: needs
+//     non-const-vector& (in-out) method-arg marshalling (same gap as BrownianGenerator::
+//     nextStep, already %ignore'd).
+//   * The free functions checkCompatibility/isInTerminalMeasure/terminalMeasure/... are
+//     %inline GLOBAL -> dropped in OO mode (functionWrapper returns early).  2b-2: free fns.
+%ignore LMMDriftCalculator::compute;
+%ignore LMMDriftCalculator::computePlain;
+%ignore LMMDriftCalculator::computeReduced;
+%ignore QuantLib::LMMDriftCalculator::compute;
+%ignore QuantLib::LMMDriftCalculator::computePlain;
+%ignore QuantLib::LMMDriftCalculator::computeReduced;
+// EvolutionDescription's sole (%extend) ctor's 3-arg arity takes a
+// std::vector<std::pair<unsigned int,unsigned int>> relevanceRates (defaulted {}); the
+// OO backend's vecvalobj builder mangles the element type `std::pair<unsigned int,
+// unsigned int>` to `std::pair<unsignedint,unsignedint>` (the multi-token `unsigned int`
+// inside the pair loses its space) -> "use of undeclared identifier 'unsignedint'" in the
+// emitted Rhs==3 gateway.  The 1-/2-arg arities (rateTimes [, evolutionTimes]) are fine,
+// but %ignore on a defaulted-arg %extend ctor cannot drop a single arity, so the whole
+// ctor must be suppressed -> EvolutionDescription is not constructible from Scilab.  This
+// cascades: ExponentialForwardCorrelation/AbcdVol/MarketModelFactory::create/
+// LMMDriftCalculator all take an EvolutionDescription& arg, so without a constructible
+// EvolutionDescription they cannot be driven end-to-end from Scilab either (they still
+// register as types).  2b-2: needs vecvalobj element-type emission to preserve multi-token
+// `unsigned int` inside std::pair (backend gap).
+%ignore EvolutionDescription::EvolutionDescription;
+%ignore QuantLib::EvolutionDescription::EvolutionDescription;
+%include "../SWIG/lmm.i"
+
 // --- Phase-2b-2: cashflow / bond batch --------------------------------------
 // cashflows.i: CashFlow base + concrete cashflows (SimpleCashFlow / Redemption /
 // AmortizingPayment / IndexedCashFlow), coupon hierarchy (Coupon / FixedRateCoupon /
@@ -817,6 +966,160 @@ class DiscountingFxForwardEngine : public PricingEngine {
 // args) + by-value; its volatility() is a NAMED method.  StrippedOptionletAdapter wraps
 // a shared_ptr<StrippedOptionletBase> into an OptionletVolatilityStructure.
 %include "../SWIG/old_volatility.i"
+
+// --- Phase-2b-2 (model batch): Heston stochastic-local-vol (SLV) ------------
+// slv.i: HestonSLVProcess + HestonSLVMCModel + HestonSLVFDMModel +
+// HestonSLVFokkerPlanckFdmParams + FdmHestonGreensFct (enum struct).  Pulls fdm.i
+// (the finite-difference framework -- FdmSchemeDesc / FdmSquareRootFwdOp transformation
+// enum etc.); fdm.i's other %includes (options/basketoptions/dividends/settings/
+// shortratemodels) are all already in the slice, so the new transitive surface is the
+// FDM operator/mesher layer.  HestonProcess/HestonModel (options.i), LocalVolTermStructure
+// + LocalConstantVol (localvolatilities.i) and the BrownianGenerator factories
+// (randomnumbers.i) are already bound.
+//   * HestonSLVProcess(shared_ptr<HestonProcess>, shared_ptr<LocalVolTermStructure>,
+//     Real mixingFactor) -> all shared_ptr/Real -> clean ctor; it is a StochasticProcess.
+//   * HestonSLVMCModel / HestonSLVFDMModel %extend ctors take shared_ptr<LocalVolTermStructure>
+//     + shared_ptr<HestonModel> (+ params struct / brownian factory) + Date + Size/Real +
+//     a std::vector<Date> mandatoryDates (defaulted std::vector<Date>()); the vector<Date>
+//     arg has no Scilab marshalling but is DEFAULTED, so the reduced-arity ctor emits.
+//     Their leverageFunction()/localVol()/hestonProcess() return shared_ptr -> bound.
+//   * HestonSLVFokkerPlanckFdmParams %extend ctor is ~20 Size/Real scalars + three nested
+//     enums (FdmHestonGreensFct::Algorithm, FdmSquareRootFwdOp::TransformationType) +
+//     FdmSchemeDesc by value -> all scalar/enum/valobj -> constructs.
+//
+// IMPORTANT: slv.i's first %include is fdm.i (the full finite-difference framework:
+// FdmLinearOp / FdmLinearOpComposite / FdmLinearOpLayout / FdmLinearOpIterator / FdmMesher
+// + every Fdm*Op operator).  That framework hits SEVERAL backend gaps at once -- the
+// layout/iterator classes expose std::vector<unsigned int> spacing()/dim()/coordinates()
+// METHOD args+returns and the operator classes take/return non-const Array& (in-out) -- so
+// pulling fdm.i breaks the build (errors in the FdmLinearOpLayout/Iterator dispatch tables).
+// Mirroring the fxforward.i precedent above (which inlines its classes to avoid ql.i's
+// whole-library pull-in), we do NOT %include slv.i.  Instead the SLV class declarations are
+// inlined below VERBATIM from slv.i (minus the fdm.i pull-in).  Everything the SLV ctors
+// need is already bound: FdmSchemeDesc + HestonModel/HestonProcess (options.i),
+// LocalVolTermStructure (volatilities.i), BrownianGeneratorFactory (randomnumbers.i).  The
+// one fdm.i type the params struct references -- FdmSquareRootFwdOp::TransformationType
+// (enum { Plain, Power, Log }) -- is provided minimally here (the full FdmSquareRootFwdOp
+// operator class is part of the fdm.i framework we deliberately skip).
+// 2b-2: fdm.i (FDM operator framework) is whole-module-blocked -- needs vector<unsigned int>
+// method-arg/return marshalling AND non-const-Array& (in-out) method-arg marshalling.
+%{
+using QuantLib::HestonSLVProcess;
+using QuantLib::HestonSLVMCModel;
+using QuantLib::FdmHestonGreensFct;
+using QuantLib::HestonSLVFDMModel;
+using QuantLib::HestonSLVFokkerPlanckFdmParams;
+using QuantLib::FdmSquareRootFwdOp;
+%}
+
+// Minimal carrier for the FdmSquareRootFwdOp::TransformationType enum used by the
+// HestonSLVFokkerPlanckFdmParams ctor (the full FdmSquareRootFwdOp operator lives in the
+// skipped fdm.i framework).  Declared with a private ctor so no construction gateway is
+// emitted -- only the nested enum (FdmSquareRootFwdOp_Plain/_Power/_Log) is exported.
+class FdmSquareRootFwdOp {
+  public:
+    enum TransformationType { Plain, Power, Log };
+  private:
+    FdmSquareRootFwdOp();
+};
+
+%shared_ptr(HestonSLVProcess);
+class HestonSLVProcess : public StochasticProcess {
+  public:
+    HestonSLVProcess(const ext::shared_ptr<HestonProcess>& hestonProcess,
+                     const ext::shared_ptr<LocalVolTermStructure>& leverageFct,
+                     const Real mixingFactor = 1.0);
+};
+
+class HestonSLVMCModel {
+  public:
+    %extend {
+        HestonSLVMCModel(
+           const ext::shared_ptr<LocalVolTermStructure>& localVol,
+           const ext::shared_ptr<HestonModel>& model,
+           const ext::shared_ptr<BrownianGeneratorFactory>& brownianGeneratorFactory,
+           const Date& endDate,
+           Size timeStepsPerYear = 365,
+           Size nBins = 201,
+           Size calibrationPaths = (1 << 15),
+           const std::vector<Date>& mandatoryDates = std::vector<Date>(),
+           Real mixingFactor = 1.0) {
+            return new HestonSLVMCModel(
+                Handle<LocalVolTermStructure>(localVol), Handle<HestonModel>(model),
+                brownianGeneratorFactory, endDate, timeStepsPerYear,
+                nBins, calibrationPaths, mandatoryDates, mixingFactor);
+        }
+    }
+    ext::shared_ptr<HestonProcess> hestonProcess() const;
+    ext::shared_ptr<LocalVolTermStructure> localVol() const;
+    ext::shared_ptr<LocalVolTermStructure> leverageFunction() const;
+};
+
+struct FdmHestonGreensFct {
+    enum Algorithm { ZeroCorrelation, Gaussian, SemiAnalytical };
+  private:
+    FdmHestonGreensFct();
+};
+
+class HestonSLVFokkerPlanckFdmParams {
+  public:
+    %extend {
+        HestonSLVFokkerPlanckFdmParams(
+            Size xGrid, Size vGrid,
+            Size tMaxStepsPerYear, Size tMinStepsPerYear,
+            Real tStepNumberDecay,
+            Size nRannacherTimeSteps,
+            Size predictionCorretionSteps,
+            Real x0Density, Real localVolEpsProb,
+            Size maxIntegrationIterations,
+            Real vLowerEps, Real vUpperEps, Real vMin,
+            Real v0Density, Real vLowerBoundDensity, Real vUpperBoundDensity,
+            Real leverageFctPropEps,
+            FdmHestonGreensFct::Algorithm greensAlgorithm,
+            FdmSquareRootFwdOp::TransformationType trafoType,
+            FdmSchemeDesc schemeDesc) {
+
+                const HestonSLVFokkerPlanckFdmParams params = {
+                    xGrid, vGrid,
+                    tMaxStepsPerYear, tMinStepsPerYear,
+                    tStepNumberDecay,
+                    nRannacherTimeSteps,
+                    predictionCorretionSteps,
+                    x0Density,
+                    localVolEpsProb,
+                    maxIntegrationIterations,
+                    vLowerEps, vUpperEps, vMin,
+                    v0Density, vLowerBoundDensity, vUpperBoundDensity,
+                    leverageFctPropEps,
+                    greensAlgorithm,
+                    trafoType,
+                    schemeDesc };
+
+                return new HestonSLVFokkerPlanckFdmParams(params);
+        }
+    }
+};
+
+class HestonSLVFDMModel {
+  public:
+    %extend {
+        HestonSLVFDMModel(
+            const ext::shared_ptr<LocalVolTermStructure>& localVol,
+            const ext::shared_ptr<HestonModel>& model,
+            const Date& endDate,
+            const HestonSLVFokkerPlanckFdmParams& params,
+            const bool logging = false,
+            const std::vector<Date>& mandatoryDates = std::vector<Date>(),
+            Real mixingFactor = 1.0) {
+            return new HestonSLVFDMModel(
+                Handle<LocalVolTermStructure>(localVol), Handle<HestonModel>(model),
+                endDate, params, logging, mandatoryDates, mixingFactor);
+        }
+    }
+    ext::shared_ptr<HestonProcess> hestonProcess() const;
+    ext::shared_ptr<LocalVolTermStructure> localVol() const;
+    ext::shared_ptr<LocalVolTermStructure> leverageFunction() const;
+};
 
 // --- Evaluation-date accessor (Task 10) -------------------------------------
 // QuantLib's global evaluation date is reached via the Settings singleton.
