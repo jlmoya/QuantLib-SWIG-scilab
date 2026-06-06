@@ -770,6 +770,54 @@ class DiscountingFxForwardEngine : public PricingEngine {
 // GeneralizedBlackScholesProcess and the binomial Tree tags are already bound.
 %include "../SWIG/convertiblebonds.i"
 
+// --- Phase-2b-2: volatility batch -------------------------------------------
+// volatilities.i: the volatility term-structure surface -- VolatilityTermStructure /
+// BlackVolTermStructure / LocalVolTermStructure / OptionletVolatilityStructure /
+// SwaptionVolatilityStructure / YoYOptionletVolatilitySurface abstract bases (their
+// blackVol/blackVariance/localVol/volatility are NAMED methods), the SmileSection
+// hierarchy, the SABR/SVI/ZABR/NoArbSABR smile sections, the free SABR vol functions
+// (sabrVolatility/shiftedSabrVolatility/sabrFlochKennedyVolatility), and the concrete
+// vol structures BlackConstantVol / ConstantOptionletVolatility / ConstantSwaptionVolatility
+// / HestonBlackVolSurface / AndreasenHugeVolatilityInterpl(+adapters).
+//
+// Slice-wide %ignore'd already (top of file): BlackVarianceCurve, BlackVarianceSurface,
+// SwaptionVolatilityMatrix, SabrSwaptionVolatilityCube, ZabrSwaptionVolatilityCube
+// (all %extend smileSection/setInterpolation default-arg overloads that mis-emit).
+%include "../SWIG/volatilities.i"
+
+// localvolatilities.i: LocalConstantVol / LocalVolSurface / NoExceptLocalVolSurface /
+// FixedLocalVolSurface / GridModelLocalVolSurface.  LocalConstantVol's (Date, vol, dc)
+// ctor + LocalVolSurface's (Handle<BlackVolTermStructure>, Handle<YTS>, Handle<YTS>,
+// Real underlying) ctor take by-value/Handle/shared_ptr args -> supported; localVol()
+// is a NAMED method on the LocalVolTermStructure base.  FixedLocalVolSurface /
+// GridModelLocalVolSurface %extend ctors take vector<Date>/vector<Time>/Matrix +
+// nested Extrapolation enums.
+//
+// FixedLocalVolSurface::setInterpolation is a %extend with a default-arg
+// (const std::string& interpolator = "") whose zero-arg overload the OO backend emits
+// WITHOUT the `interpolator` parameter, yet the (shared) body still references it ->
+// "use of undeclared identifier 'interpolator'".  Same %extend-default-arg mis-emit
+// family as BlackVarianceCurve/BlackVarianceSurface (already slice-wide %ignore'd).
+// %ignore just this member -- the ctors set a default interpolation, so the surface
+// is fully usable without it.  2b-2: needs %extend default-arg-overload param retention.
+%ignore FixedLocalVolSurface::setInterpolation;
+%include "../SWIG/localvolatilities.i"
+
+// volatilitymodels.i: historical-vol estimators (ConstantEstimator / ParkinsonSigma /
+// GarmanKlassSigma1/3/4/5/6).  Each ctor takes Real args (clean) and a calculate()
+// method taking/returning TimeSeries<Volatility|IntervalPrice>.  TimeSeries is NOT a
+// bound type in this slice, so calculate() will register but is not exercised; the
+// ctors are what bind.
+%include "../SWIG/volatilitymodels.i"
+
+// old_volatility.i: cap/floor + optionlet vol structures -- CapFloorTermVolatilityStructure
+// (abstract) / CapFloorTermVolCurve / CapFloorTermVolSurface, StrippedOptionletBase
+// (abstract) / StrippedOptionlet / OptionletStripper1 / StrippedOptionletAdapter.
+// CapFloorTermVolCurve takes vector<Period> + vector<Volatility> (vecvalobj + vec ctor
+// args) + by-value; its volatility() is a NAMED method.  StrippedOptionletAdapter wraps
+// a shared_ptr<StrippedOptionletBase> into an OptionletVolatilityStructure.
+%include "../SWIG/old_volatility.i"
+
 // --- Evaluation-date accessor (Task 10) -------------------------------------
 // QuantLib's global evaluation date is reached via the Settings singleton.
 // The Scilab-OO backend now emits the static accessor Settings::instance()
