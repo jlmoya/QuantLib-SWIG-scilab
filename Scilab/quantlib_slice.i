@@ -233,42 +233,53 @@ typedef int    intOrNull;
 %ignore OISRateHelper::forDates;               // not present in HB 1.42.1
 %ignore FxSwapRateHelper::forDates;            // not present in HB 1.42.1
 
-// --- Phase-2b-2 (model batch): CalibratedModel::calibrate / value are BLOCKED ----
+// --- Phase-2b-2 (container method args): CalibratedModel::calibrate / value -------
 // CalibratedModel::calibrate(const std::vector<ext::shared_ptr<CalibrationHelper>>&,
 // OptimizationMethod&, const EndCriteria&, ...) and value(const Array&, const
-// std::vector<ext::shared_ptr<CalibrationHelper>>&) both take a vector-of-shared_ptr
-// (vecobj) as a METHOD argument.  The OO backend marshals vecobj/vecvalobj ONLY as a
-// CTOR argument (rebuilt by value in the ctor gateway); as a METHOD/STATIC arg the
-// framework-invoke path cannot reconstruct it, so the emitted gateway is an erroring
-// stub that throws "CalibratedModel::calibrate uses an unsupported type (not yet bound)"
-// when called (empirically confirmed: a HullWhite + 4 real SwaptionHelpers +
-// JamshidianSwaptionEngine + LevenbergMarquardt + EndCriteria setup builds and the
-// helpers compute marketValue() fine, but the calibrate(...) call throws).  NO Scilab
-// callback is involved (the calibration objective is internal to C++); the SOLE blocker
-// is the helper-vector METHOD arg (the OptimizationMethod& non-const-ref is a secondary
-// one).  These %ignores are inherited across the model hierarchy (HullWhite/Vasicek/G2/
-// Gsr/MarkovFunctional/...), removing the broken stubs from the OO surface.  Models are
-// still fully usable with EXPLICIT parameters (the ctor a/sigma/...), and every
-// CalibrationHelper computes its market/model value + the analytic engines price -- only
-// the optimizer-driven parameter fit is unreachable from Scilab.
-// 2b-2: needs vecobj-as-METHOD-arg marshalling AND non-const-ref (OptimizationMethod&)
-// method-arg binding (backend).
-%ignore QuantLib::CalibratedModel::calibrate;
-%ignore QuantLib::CalibratedModel::value;
-%ignore CalibratedModel::calibrate;
-%ignore CalibratedModel::value;
-// Gsr / MarkovFunctional re-declare calibrate (+ Gsr::calibrateVolatilitiesIterative)
-// with the same vecobj-method-arg + OptimizationMethod& signature -> same erroring stub.
-%ignore QuantLib::Gsr::calibrate;
-%ignore QuantLib::Gsr::value;
+// std::vector<ext::shared_ptr<CalibrationHelper>>&) take a vector-of-shared_ptr (vecobj)
+// as a METHOD arg, which the framework table-driven invoke path cannot deliver (a Scilab
+// list(...) of _EObj loses its element ids there).  The OO backend now emits a SELF-FUL
+// gateway for such methods -- <DeclaringClass>_calibrate(self, list(helpers), method,
+// endCriteria) -- reading the receiver at Scilab arg 1 (recovered to the declaring class
+// via dynamic-cast-through-root) and the list directly off the stack.  The
+// OptimizationMethod& arg is a valobj reference (recovered by-ref through its stored
+// root), and the calibration objective is internal to C++ (no Scilab callback), so the
+// optimizer-driven fit is now reachable from Scilab.  value(const Array&, helpers) is the
+// same shape (a const Array& + a vecobj METHOD arg) and emits the same way ->
+// <Class>_value(self, array, list(helpers)).  Neither calibrate nor value needs a %ignore
+// now; both compile and register as top-level gateways across the model hierarchy
+// (HullWhite/Vasicek/G2/Gsr/MarkovFunctional/...).
+// Gsr re-declares calibrateVolatilitiesIterative with a vecobj-method-arg PLUS a
+// non-const std::vector<bool>& (in-out) param the self-ful gateway can't bind (the in-out
+// vector would marshal as a temporary) -> keep that ONE override ignored.
 %ignore QuantLib::Gsr::calibrateVolatilitiesIterative;
-%ignore Gsr::calibrate;
-%ignore Gsr::value;
 %ignore Gsr::calibrateVolatilitiesIterative;
-%ignore QuantLib::MarkovFunctional::calibrate;
-%ignore QuantLib::MarkovFunctional::value;
-%ignore MarkovFunctional::calibrate;
-%ignore MarkovFunctional::value;
+
+// --- Phase-2b-2 (container method/static args): CashFlows analytics --------------
+// With vecobj-as-static-arg marshalling, the CashFlows::* statics that take a `const
+// Leg&` (= vector<shared_ptr<CashFlow>>) now READ a Scilab list(...) of CashFlow _EObj
+// directly off the stack and rebuild the Leg, so the Leg-arg analytics with only simple
+// trailing args bind+run (startDate/maturityDate/previous|nextCashFlowDate/...Amount/
+// accrual*/accrued*/atmRate/yield/duration/convexity/basisPointValue/zSpread).  These
+// five names are ignored for reasons ORTHOGONAL to the Leg arg, and MUST be ignored here
+// (before swap.i below pulls in cashflows.i transitively -- the class is parsed there):
+//   * previousCashFlow / nextCashFlow: %extend STATIC wrappers whose body returns
+//     *iterator; the OO static path invokes the real QuantLib::CashFlows::* (returns a
+//     Leg iterator, not shared_ptr<CashFlow>) -- %extend-static body not materialised.
+//   * npv / bps: have overloads taking InterestRate& / const YieldTermStructure& /
+//     Handle<YieldTermStructure>& / Spread whose by-value/handle marshalling does not
+//     bind (one gateway is shared across all overloads of a name).
+//   * npvbps: returns std::pair<Real,Real> (unsupported return type).
+%ignore QuantLib::CashFlows::previousCashFlow;
+%ignore QuantLib::CashFlows::nextCashFlow;
+%ignore QuantLib::CashFlows::npv;
+%ignore QuantLib::CashFlows::bps;
+%ignore QuantLib::CashFlows::npvbps;
+%ignore CashFlows::previousCashFlow;
+%ignore CashFlows::nextCashFlow;
+%ignore CashFlows::npv;
+%ignore CashFlows::bps;
+%ignore CashFlows::npvbps;
 
 %include "../SWIG/common.i"
 %include "../SWIG/vectors.i"
@@ -796,17 +807,36 @@ class DiscountingFxForwardEngine : public PricingEngine {
 //     GLOBAL; the casts emit and work (scalar shared_ptr return).
 //     2b-2: leg builders need method/free-function vector-of-objects RETURN (backend gap).
 //   * CashFlows::* statics take a `const Leg&` (= vector<shared_ptr<CashFlow>>) arg.
-//     A vecobj METHOD/STATIC arg cannot be marshalled through the framework invoke
-//     path -> the backend emits an erroring stub (compiles; throws if called).
-//     2b-2: needs vecobj-as-method-arg marshalling.
+//     2b-2 (container method/static args): the static self-less gateway now READS the
+//     Scilab list(...) of CashFlow _EObj directly off the stack (swigOOrdVecObj) and
+//     rebuilds the Leg, so the Leg-arg analytics that take ONLY simple trailing args
+//     (Date/bool/double) bind and run: startDate / maturityDate / previousCashFlowDate /
+//     nextCashFlowDate / previousCashFlowAmount / nextCashFlowAmount / accrualPeriod /
+//     accrualDays / accruedPeriod / accruedDays / accruedAmount, plus the yield-based
+//     analytics atmRate / yield / duration / convexity / basisPointValue / zSpread.
+//     The remaining overloads are ignored below for reasons ORTHOGONAL to the Leg arg.
 //   * OvernightIndexedCoupon / MultipleResetsCoupon getters returning
-//     vector<Date>/vector<Time>/vector<Rate> by const-ref -> vec/vecobj method return
-//     (erroring stub).  2b-2: needs method vector-return round-trip.
+//     vector<Date>/vector<Time>/vector<Rate> by const-ref -> vecvalobj/vecobj method
+//     return (erroring stub).  2b-2: needs object-vector method-return round-trip.
 // The CMS coupon classes (CmsCoupon / CmsSpreadCoupon / CappedFlooredCmsCoupon /
 // CappedFlooredCmsSpreadCoupon) and the CMS pricers take shared_ptr<SwapIndex> /
 // shared_ptr<SwapSpreadIndex> ctor args; SwapIndex/SwapSpreadIndex are %ignored
 // slice-wide (see top of file), so those ctor gateways reference an unbound pointee.
 // They still register as types; ctor construction from Scilab is not available.
+//
+// CashFlows analytics still %ignored (each for a reason ORTHOGONAL to the now-working
+// Leg/list arg):
+//   * previousCashFlow / nextCashFlow are %extend STATIC wrappers (their body returns
+//     *iterator); the OO static path calls the REAL QuantLib::CashFlows::* which returns
+//     a Leg::const_(reverse_)iterator, not a shared_ptr<CashFlow> -- the %extend-static
+//     body is not materialised on the static gateway path (a separate backend gap).
+//   * npv / bps have overloads taking InterestRate&, const YieldTermStructure&,
+//     Handle<YieldTermStructure>& and Spread; the by-value/handle marshalling for those
+//     overloads does not bind, and one gateway is shared across all overloads of a name.
+//   * npvbps returns std::pair<Real,Real> (unsupported return type).
+// (CashFlows::previousCashFlow / nextCashFlow / npv / bps / npvbps are %ignored near the
+// top of this file -- they must precede the FIRST transitive %include of cashflows.i,
+// which happens via swap.i below; see the CashFlows ignore block up there.)
 %include "../SWIG/cashflows.i"
 
 // bonds.i: Bond base + ZeroCouponBond / FixedRateBond / FloatingRateBond /
