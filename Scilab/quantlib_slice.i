@@ -393,8 +393,13 @@ typedef int    intOrNull;
 //     passed by NAME via the %inline <Solver>_solve free functions below (CALLBACK now
 //     supported via scilaboo::ScilabRealFunction).  The solvers also CONSTRUCT and the
 //     named setters setMaxEvaluations/setLowerBound/setUpperBound bind.
-//   * Optimizer.solve(...) is a CostFunction (Real->Array) callback; only the scalar
-//     Real(Real) 1-D surface is wired here (the multidim CostFunction is future work).
+//   * Optimizer.solve(...) is a multidimensional CostFunction (Array->Real) callback.  A
+//     Scilab cost function CAN now be passed BY NAME and minimized via the %inline
+//     minimize / minimizeLeastSquares free functions below ("the Scilab-function callback
+//     surface (Array->Real)", after this %include) -- scilaboo::ScilabArrayFunction /
+//     ScilabArrayToArrayFunction adapt it to QuantLib::CostFunction so a Problem can be
+//     driven by Simplex/ConjugateGradient/BFGS (scalar cost) or LevenbergMarquardt (least
+//     squares).  CALLBACK gap for the multidim surface now CLOSED + cross-checked vs native.
 //   * BINDABLE + VERIFIABLE: EndCriteria (ctor + static succeeded(EndCriteria::Type), enum
 //     EndCriteria_MaxIterations/...) and Simplex::lambda() (named getter).  The constraints
 //     (NoConstraint/PositiveConstraint/BoundaryConstraint/CompositeConstraint/
@@ -455,6 +460,112 @@ double GaussKronrodAdaptive_integrate(const std::string& f, double tolerance, in
 }
 %}
 
+// ===================================================================
+// Scilab-function callback surface (Array -> Real): pass a Scilab COST FUNCTION
+// BY NAME to QuantLib's multidimensional optimizers.  scilaboo::ScilabArrayFunction
+// (OO runtime header, QuantLib-free) turns a function name into a callback that
+// takes a row vector and returns a scalar; ScilabCostFunction (below) adapts it to
+// QuantLib::CostFunction so a Problem can be minimized by any OptimizationMethod.
+//
+// Usage from Scilab:
+//   function y=quad(v), y=(v(1)-3)^2+(v(2)-5)^2, endfunction
+//   xopt = minimize("quad", [0 0], new_Simplex(0.1), ...
+//                   new_EndCriteria(1000,100,1e-8,1e-8,1e-8), new_NoConstraint())
+//   // xopt -> [3 5]
+//
+// minimize() returns the optimal point as an Array -> a Scilab row vector (qlarray).
+// The OptimizationMethod&/EndCriteria&/Constraint& args are valobj references,
+// recovered by-ref through their stored hierarchy-root (same path as
+// CalibratedModel_calibrate's method/endCriteria args).  A Scilab error raised
+// inside the cost function surfaces as std::runtime_error -> the slice %exception.
+// ===================================================================
+%{
+namespace {
+    // CostFunction wrapping a Scilab SCALAR cost callback `y = cost(v)` (by name).
+    // Drives value() directly; suitable for the general-purpose minimizers that
+    // descend on the scalar objective (Simplex / ConjugateGradient / SteepestDescent
+    // / BFGS / simulated annealing).  values() returns the length-1 [cost] so the
+    // base CostFunction contract is satisfied (NB: this single-residual form does NOT
+    // satisfy LevenbergMarquardt's "residuals >= variables" requirement -- use the
+    // residual-vector form below with LevenbergMarquardt).
+    class ScilabCostFunction : public QuantLib::CostFunction {
+        scilaboo::ScilabArrayFunction f_;
+      public:
+        explicit ScilabCostFunction(const std::string& name) : f_(name) {}
+        QuantLib::Real value(const QuantLib::Array& x) const override {
+            return f_(std::vector<double>(x.begin(), x.end()));
+        }
+        QuantLib::Array values(const QuantLib::Array& x) const override {
+            return QuantLib::Array(1, value(x));
+        }
+    };
+
+    // CostFunction wrapping a Scilab RESIDUAL-VECTOR callback `r = res(v)` (by name):
+    // values(x) = r (the residual vector) and value(x) = QuantLib's default
+    // sqrt(mean(r.^2)).  This is the least-squares idiom required by
+    // LevenbergMarquardt (it needs the Jacobian of the residual vector, and
+    // length(r) >= length(x)).  Minimizing sum(r.^2) -> 0 reaches r = 0.
+    class ScilabResidualCostFunction : public QuantLib::CostFunction {
+        scilaboo::ScilabArrayToArrayFunction f_;
+      public:
+        explicit ScilabResidualCostFunction(const std::string& name) : f_(name) {}
+        QuantLib::Array values(const QuantLib::Array& x) const override {
+            std::vector<double> r = f_(std::vector<double>(x.begin(), x.end()));
+            return QuantLib::Array(r.begin(), r.end());
+        }
+    };
+}
+%}
+%inline %{
+// Minimize a Scilab SCALAR cost function `y=cost(v)` over R^n with any QuantLib
+// OptimizationMethod that descends on the objective (Simplex / ConjugateGradient /
+// SteepestDescent / BFGS / GaussianSimulatedAnnealing ...).  Returns the optimal
+// point (Array -> Scilab row vector).
+QuantLib::Array minimize(const std::string& costName, const QuantLib::Array& initial,
+                         QuantLib::OptimizationMethod& method, QuantLib::EndCriteria& endCriteria,
+                         QuantLib::Constraint& constraint) {
+    ScilabCostFunction cost(costName);
+    QuantLib::Problem p(cost, constraint, initial);
+    method.minimize(p, endCriteria);
+    return p.currentValue();
+}
+
+// Least-squares minimize: the Scilab function `r=res(v)` returns a RESIDUAL VECTOR
+// (length >= length(v)); the optimizer drives sum(r.^2) -> 0.  Use with
+// LevenbergMarquardt (the canonical QuantLib least-squares optimizer) -- it needs
+// the residual Jacobian, which the scalar form above cannot provide.  Returns the
+// optimal point (Array -> Scilab row vector).
+QuantLib::Array minimizeLeastSquares(const std::string& residualName, const QuantLib::Array& initial,
+                                     QuantLib::OptimizationMethod& method,
+                                     QuantLib::EndCriteria& endCriteria,
+                                     QuantLib::Constraint& constraint) {
+    ScilabResidualCostFunction cost(residualName);
+    QuantLib::Problem p(cost, constraint, initial);
+    method.minimize(p, endCriteria);
+    return p.currentValue();
+}
+
+// Solve a vector ODE y'(x) = F(x, y) from x1 to x2 with AdaptiveRungeKutta.
+// The Scilab right-hand side `dy = rhs(x, y)` takes a scalar x and a row vector y
+// and returns the row vector dy (same length as y).  initial = y(x1).  Returns
+// y(x2) as an Array -> a Scilab row vector.  The rhs is driven via the Array->Array
+// callback (scilaboo::ScilabArrayToArrayFunction): x is passed as a 1-element row
+// vector, which Scilab treats identically to a scalar inside rhs.
+QuantLib::Array odeSolve(const std::string& rhsName, const QuantLib::Array& initial,
+                         double x1, double x2,
+                         double eps = 1.0e-8, double h1 = 1.0e-4, double hmin = 0.0) {
+    scilaboo::ScilabArrayToArrayFunction rhs(rhsName);
+    QuantLib::AdaptiveRungeKutta<QuantLib::Real>::OdeFct fct =
+        [rhs](const QuantLib::Real x, const std::vector<QuantLib::Real>& y) -> std::vector<QuantLib::Real> {
+            return rhs.call2(std::vector<double>(1, x), y);
+        };
+    QuantLib::AdaptiveRungeKutta<QuantLib::Real> rk(eps, h1, hmin);
+    std::vector<QuantLib::Real> y0(initial.begin(), initial.end());
+    std::vector<QuantLib::Real> yEnd = rk(fct, y0, x1, x2);
+    return QuantLib::Array(yEnd.begin(), yEnd.end());
+}
+%}
+
 // interpolation.i: 1-D interpolations (LinearInterpolation / CubicNaturalSpline /
 // LogLinearInterpolation / BackwardFlat / Kruger / FritschButland / Parabolic / Lagrange
 // ...), 2-D (BilinearInterpolation / BicubicSpline), ChebyshevInterpolation, the
@@ -475,11 +586,14 @@ double GaussKronrodAdaptive_integrate(const std::string& f, double tolerance, in
 %include "../SWIG/interpolation.i"
 // ode.i: AdaptiveRungeKutta (%template RungeKutta).  The ODE solve is operator()(rhs,...)
 // where rhs is a USER FUNCTION / OdeFctDelegate (a Scilab function as the ODE right-hand
-// side); the %extend is SWIGPYTHON/JAVA/CSHARP-only AND requires director/callback
-// support, which the OO backend does not provide.  Under SWIGSCILAB the class CONSTRUCTS
-// (RungeKutta(eps,h1,hmin), all Real) but exposes NO usable method (the only method is the
-// guarded-out operator()), so it cannot integrate an ODE from Scilab (CALLBACK/director
-// gap -- whole-module-blocked for actual use; bound as a constructible stub only).
+// side); the %extend is SWIGPYTHON/JAVA/CSHARP-only AND the class's operator() is guarded
+// out under SWIGSCILAB, so the AdaptiveRungeKutta object itself exposes no usable method.
+// HOWEVER, a vector ODE rhs `dy = rhs(x, y)` CAN now be integrated from Scilab via the
+// %inline odeSolve free function (above, with minimize): scilaboo::ScilabArrayToArrayFunction
+// adapts the Scilab rhs to an AdaptiveRungeKutta<Real>::OdeFct (x passed as a 1-element row
+// vector).  CALLBACK gap CLOSED for the actual ODE solve + cross-checked vs native
+// (golden_optimize.cpp: y'=y -> e; harmonic system -> sin/cos).  The class is still %include'd
+// for its constructible stub (RungeKutta(eps,h1,hmin)).
 %include "../SWIG/ode.i"
 %include "../SWIG/date.i"
 %include "../SWIG/calendars.i"
