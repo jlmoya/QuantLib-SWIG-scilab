@@ -318,10 +318,12 @@ typedef int    intOrNull;
 //     std::pair<A,B> as a 2-item Scilab list (lst(1)=NPV, lst(2)=BPS).  Both npvbps overloads
 //     (the real static taking const YieldTermStructure&, and the %extend static taking
 //     Handle<YieldTermStructure>&) return the pair; whichever binds is exercised in t_tails.
-%ignore QuantLib::CashFlows::npv;
-%ignore QuantLib::CashFlows::bps;
-%ignore CashFlows::npv;
-%ignore CashFlows::bps;
+//   * npv / bps: NOW UN-IGNORED.  The self-less-gateway overload discriminator gained
+//     CLASS-AWARE discrimination (isInstanceOf), so the same-arity overloads differing only
+//     by the second arg's CLASS -- npv(leg, const YieldTermStructure&) vs npv(leg, const
+//     InterestRate&) -- route to the RIGHT overload instead of the first always winning.
+//     (The (leg, Rate, DayCounter, Compounding, Frequency, ...) overload is a higher arity
+//     and was always arity-distinguishable.)  Exercised in test/t_residuals.sce vs native.
 
 %include "../SWIG/common.i"
 %include "../SWIG/vectors.i"
@@ -986,20 +988,26 @@ class DiscountingFxForwardEngine : public PricingEngine {
 //   * The free functions checkCompatibility/isInTerminalMeasure/terminalMeasure/... are
 //     %inline GLOBAL -> dropped in OO mode (functionWrapper returns early).  2b-2: free fns.
 // EvolutionDescription's sole (%extend) ctor's 3-arg arity takes a
-// std::vector<std::pair<unsigned int,unsigned int>> relevanceRates (defaulted {}); the
-// OO backend's vecvalobj builder mangles the element type `std::pair<unsigned int,
-// unsigned int>` to `std::pair<unsignedint,unsignedint>` (the multi-token `unsigned int`
-// inside the pair loses its space) -> "use of undeclared identifier 'unsignedint'" in the
-// emitted Rhs==3 gateway.  The 1-/2-arg arities (rateTimes [, evolutionTimes]) are fine,
-// but %ignore on a defaulted-arg %extend ctor cannot drop a single arity, so the whole
-// ctor must be suppressed -> EvolutionDescription is not constructible from Scilab.  This
-// cascades: ExponentialForwardCorrelation/AbcdVol/MarketModelFactory::create/
-// LMMDriftCalculator all take an EvolutionDescription& arg, so without a constructible
-// EvolutionDescription they cannot be driven end-to-end from Scilab either (they still
-// register as types).  2b-2: needs vecvalobj element-type emission to preserve multi-token
-// `unsigned int` inside std::pair (backend gap).
-%ignore EvolutionDescription::EvolutionDescription;
-%ignore QuantLib::EvolutionDescription::EvolutionDescription;
+// std::vector<std::pair<unsigned int,unsigned int>> relevanceRates (defaulted {}).  This is
+// now UN-IGNORED: the OO backend gained a "vecpair" category that reads a Scilab list of
+// 2-element numeric items ([a b]) into a std::vector<std::pair<A,B>>, and its element-type
+// extraction now PRESERVES the interior space in the multi-token `unsigned int` (the prior
+// mangling to `unsignedint` was the sole blocker).  The %extend ctor's 1-/2-/3-arg arities
+// all emit; the 3-arg passes a list(...) of [a b] pairs for relevanceRates.  This unblocks
+// the end-to-end driving of the classes that take an EvolutionDescription& arg.
+// RESIDUAL %ignore: EvolutionDescription::relevanceRates() returns a vecpair
+// (std::vector<std::pair<unsigned int,unsigned int>>) AND is a %extend member (its body
+// wraps the native vector<pair<Size,Size>> via to_vector).  A vecpair RETURN must be a
+// Scilab list-of-2-item-lists, which only the SELF-FUL method gateway can build -- but that
+// gateway path defers %extend members (it would need the extend-helper trampoline), so this
+// getter falls to the table-driven path which cannot deliver a list and emits an erroring
+// stub.  (Backend gap: a %extend method returning a list-shaped category needs the self-ful
+// gateway extended with the %extend-body trampoline.)  numberOfRates()/numberOfSteps()/
+// firstAliveRate() (a %extend vecu return, table-driven OK) ARE bound and verified in
+// test/t_residuals.sce, and the vecpair CTOR arg + multi-token fix is exercised there + on
+// the swig-oo example (UPairBag, pair<unsigned int,unsigned int>).
+%ignore QuantLib::EvolutionDescription::relevanceRates;
+%ignore EvolutionDescription::relevanceRates;
 %include "../SWIG/lmm.i"
 
 // --- Phase-2b-2: cashflow / bond batch --------------------------------------

@@ -1,0 +1,14 @@
+RESULT-BEGIN
+evo_nrates=3
+evo_nsteps=3
+evo_fa_n=3
+evo_fa=0,1,2
+nodes_n=4
+node1_serial=45092
+node1_df=1.000000
+node4_serial=46188
+node4_df=0.860000
+npv_ir=104.996418
+vol_period=0.220000
+vol_date=0.220000
+RESULT-END
