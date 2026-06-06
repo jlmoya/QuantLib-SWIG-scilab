@@ -1,0 +1,12 @@
+RESULT-BEGIN
+brent_sqrt2=1.41421356
+bisection_sqrt2=1.41421356
+falseposition_sqrt2=1.41421356
+ridder_sqrt2=1.41421356
+secant_sqrt2=1.41421356
+brent_sqrt5=2.23606798
+simpson_x2_01=0.33333333
+simpson_x2_03=9.00000000
+gk_sin_0pi=2.00000000
+gk_exp_01=1.71828183
+RESULT-END

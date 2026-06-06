@@ -372,11 +372,13 @@ typedef int    intOrNull;
 // integrals.i: numerical integrators.
 //   * Every "integrate a function" entry point is operator()(f,a,b) / integrate(f) where
 //     f is a USER FUNCTION OBJECT (UnaryFunction); the %extend that exposes it is
-//     SWIGPYTHON/SWIGJAVA/SWIGCSHARP-only AND requires a Scilab-function-as-C++-callback,
-//     which the OO backend does not support.  So SegmentIntegral / TrapezoidIntegral /
+//     SWIGPYTHON/SWIGJAVA/SWIGCSHARP-only.  SegmentIntegral / TrapezoidIntegral /
 //     SimpsonIntegral / GaussKronrod* / GaussLobattoIntegral / TanhSinhIntegral /
-//     ExpSinhIntegral CONSTRUCT (plain Size/Real ctors) and numberOfEvaluations() binds,
-//     but they CANNOT integrate from Scilab (CALLBACK gap).
+//     ExpSinhIntegral CONSTRUCT (plain Size/Real ctors) and numberOfEvaluations() binds.
+//   * CALLBACK (NEW): a Scilab function CAN now be passed to C++ by NAME via the
+//     scilaboo::ScilabRealFunction adapter (OO runtime header).  The %inline free
+//     functions below ("the Scilab-function callback surface", after optimizers.i)
+//     let SimpsonIntegral / GaussKronrodAdaptive integrate a Scilab function from Scilab.
 //   * EXCEPTION -- the Gaussian-quadrature family (GaussianQuadrature base +
 //     GaussLegendreIntegration / GaussHermiteIntegration / GaussLaguerreIntegration /
 //     GaussChebyshev*/GaussJacobi/GaussGegenbauer/GaussHyperbolic) exposes NAMED %extend
@@ -386,12 +388,13 @@ typedef int    intOrNull;
 %include "../SWIG/integrals.i"
 // optimizers.i: 1-D solvers + constraints + end-criteria + optimization methods.
 //   * 1-D solvers (Brent/Bisection/FalsePosition/Ridder/Secant; Newton/NewtonSafe are
-//     SWIGPYTHON-only): solve(f,...) takes a USER FUNCTION objective (callback) and is
-//     SWIGPYTHON/JAVA/CSHARP-only -> no solve gateway under the OO backend (CALLBACK gap).
-//     The solvers CONSTRUCT and the named setters setMaxEvaluations/setLowerBound/
-//     setUpperBound bind, but they cannot root-find from Scilab.
-//   * Optimizer.solve(...) is a CostFunction callback (Python/Java/C#-only) -> the actual
-//     minimize() driver is not callable from Scilab (CALLBACK gap, the headline gap here).
+//     SWIGPYTHON-only): solve(f,...) takes a USER FUNCTION objective (callback).  The
+//     class-member solve is SWIGPYTHON/JAVA/CSHARP-only, BUT a Scilab function can now be
+//     passed by NAME via the %inline <Solver>_solve free functions below (CALLBACK now
+//     supported via scilaboo::ScilabRealFunction).  The solvers also CONSTRUCT and the
+//     named setters setMaxEvaluations/setLowerBound/setUpperBound bind.
+//   * Optimizer.solve(...) is a CostFunction (Real->Array) callback; only the scalar
+//     Real(Real) 1-D surface is wired here (the multidim CostFunction is future work).
 //   * BINDABLE + VERIFIABLE: EndCriteria (ctor + static succeeded(EndCriteria::Type), enum
 //     EndCriteria_MaxIterations/...) and Simplex::lambda() (named getter).  The constraints
 //     (NoConstraint/PositiveConstraint/BoundaryConstraint/CompositeConstraint/
@@ -400,6 +403,58 @@ typedef int    intOrNull;
 //     annealing stack with its Sampler/Temperature/Probability/Reannealing value args) all
 //     CONSTRUCT.  Smoke test pins EndCriteria::succeeded and Simplex::lambda (vs native).
 %include "../SWIG/optimizers.i"
+
+// ===================================================================
+// Scilab-function callback surface (Real(Real)): pass a Scilab function BY NAME
+// to QuantLib's 1-D solvers and integrators.  scilaboo::ScilabRealFunction (OO
+// runtime header) turns a function name into a std::function<Real(Real)> that
+// calls back into the live Scilab interpreter.  Errors raised inside the Scilab
+// function (or a missing name) surface as std::runtime_error -> the slice
+// %exception maps that to a Scilab error.
+//
+// Usage from Scilab:
+//   function y=f(x), y=x*x-2, endfunction
+//   r = Brent_solve("f", 1e-12, 1.0, 0.0, 2.0)      // -> sqrt(2)
+//   q = SimpsonIntegral_integrate("f", 1e-10, 1000, 0.0, 1.0)
+// ===================================================================
+%inline %{
+namespace {
+    typedef scilaboo::ScilabRealFunction SciFn;
+
+    // --- 1-D root solvers: bounded form solve(f, accuracy, guess, xMin, xMax) ---
+    template <class Solver>
+    double sci_solve(const std::string& fname, double accuracy,
+                     double guess, double xMin, double xMax) {
+        Solver s;
+        return s.solve(SciFn(fname), accuracy, guess, xMin, xMax);
+    }
+}
+
+// Brent / Bisection / FalsePosition / Ridder / Secant root-find of a Scilab function.
+double Brent_solve(const std::string& f, double accuracy, double guess, double xMin, double xMax)
+{ return sci_solve<QuantLib::Brent>(f, accuracy, guess, xMin, xMax); }
+double Bisection_solve(const std::string& f, double accuracy, double guess, double xMin, double xMax)
+{ return sci_solve<QuantLib::Bisection>(f, accuracy, guess, xMin, xMax); }
+double FalsePosition_solve(const std::string& f, double accuracy, double guess, double xMin, double xMax)
+{ return sci_solve<QuantLib::FalsePosition>(f, accuracy, guess, xMin, xMax); }
+double Ridder_solve(const std::string& f, double accuracy, double guess, double xMin, double xMax)
+{ return sci_solve<QuantLib::Ridder>(f, accuracy, guess, xMin, xMax); }
+double Secant_solve(const std::string& f, double accuracy, double guess, double xMin, double xMax)
+{ return sci_solve<QuantLib::Secant>(f, accuracy, guess, xMin, xMax); }
+
+// Numerical integral of a Scilab function on [a,b].
+double SimpsonIntegral_integrate(const std::string& f, double accuracy, int maxIterations,
+                                 double a, double b) {
+    QuantLib::SimpsonIntegral I(accuracy, (QuantLib::Size)maxIterations);
+    return I(SciFn(f), a, b);
+}
+double GaussKronrodAdaptive_integrate(const std::string& f, double tolerance, int maxEvaluations,
+                                      double a, double b) {
+    QuantLib::GaussKronrodAdaptive I(tolerance, (QuantLib::Size)maxEvaluations);
+    return I(SciFn(f), a, b);
+}
+%}
+
 // interpolation.i: 1-D interpolations (LinearInterpolation / CubicNaturalSpline /
 // LogLinearInterpolation / BackwardFlat / Kruger / FritschButland / Parabolic / Lagrange
 // ...), 2-D (BilinearInterpolation / BicubicSpline), ChebyshevInterpolation, the
