@@ -1,0 +1,12 @@
+RESULT-BEGIN
+swapindex_fixingDays=2
+swapindex_familyName=EuriborSwapIsdaFixA
+swapindex_tenor_years=2
+swapindex_forwardSwapRate_1y=0.030498
+swaptionvolmatrix_vol_node00=0.200000
+swaptionvolmatrix_vol_node11=0.170000
+swaptionvolmatrix_blackVariance_node00=0.040000
+blackvariancesurface_blackVol_node_K100_T1=0.200000
+blackvariancesurface_blackVol_K100_T1p5=0.193400
+blackvariancesurface_blackVariance_K90_T2=0.088321
+RESULT-END

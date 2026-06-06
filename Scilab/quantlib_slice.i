@@ -94,16 +94,15 @@ typedef int    intOrNull;
 %ignore QuantLib::Date::ISO;
 
 // Non-spine index/quote types pulled in transitively by marketelements/indexes.i.
-// Their constructors take shared_ptr<Derived> args (e.g. shared_ptr<Index>) whose
-// stored hierarchy-root cast (to Observable) does not match the ctor signature.
-// They are not part of the European-option spine; ignore them so the slice links.
-// (A backend cast-to-declared-param-type would generalise this; deferred.)
-%ignore SwapIndex;
-%ignore SwapSpreadIndex;
+// SwapIndex / SwapSpreadIndex constructors take shared_ptr<Derived> args (e.g.
+// shared_ptr<IborIndex>) whose stored hierarchy-root cast (to Observable) did not match
+// the ctor signature.  2b-2: the OO backend now recovers shared_ptr<Base>/shared_ptr<Derived>
+// ctor args via dynamic_cast through the stored root, so SwapIndex/SwapSpreadIndex are
+// UN-ignored here -- this unblocks CMS coupons/bonds, Gaussian1dModel::swapRate/swapAnnuity,
+// and the swaption vol cubes.
+// LastFixingQuote / FuturesConvAdjustmentQuote remain ignored (still non-spine quote types).
 %ignore LastFixingQuote;
 %ignore FuturesConvAdjustmentQuote;
-%ignore QuantLib::SwapIndex;
-%ignore QuantLib::SwapSpreadIndex;
 %ignore QuantLib::LastFixingQuote;
 %ignore QuantLib::FuturesConvAdjustmentQuote;
 
@@ -116,11 +115,14 @@ typedef int    intOrNull;
 %ignore CmsMarketCalibration;            // ctor takes non-const lvalue refs
 %ignore AnalyticHestonEngine;            // ::OptimalAlpha ctor wants raw engine ptr; std::complex mismatches
 %ignore FdHestonHullWhiteVanillaEngine;  // unqualified HullWhite typedef
-%ignore BlackVarianceCurve;              // %extend setInterpolation default-arg overload mis-emits parameter ref
-%ignore BlackVarianceSurface;            // idem
-%ignore SwaptionVolatilityMatrix;        // %extend smileSection default-arg overload mis-emits `extr` ref
-%ignore SabrSwaptionVolatilityCube;      // %extend smileSection<> default-arg overload
-%ignore ZabrSwaptionVolatilityCube;      // %extend smileSection default-arg overload mis-emits `extr` ref
+// BlackVarianceCurve / BlackVarianceSurface / SwaptionVolatilityMatrix /
+// SabrSwaptionVolatilityCube / ZabrSwaptionVolatilityCube were %ignore'd because each
+// has a %extend method/ctor with a DEFAULTED arg whose body references it (e.g.
+// setInterpolation(const std::string& x=""), smileSection(...) with an `extrapolate`
+// default).  SWIG default-arg expansion emits a reduced overload whose body kept the
+// dropped param -> "use of undeclared identifier".  2b-2: the OO backend now binds the
+// dropped defaulted args to their default values inside the reduced %extend helper, so
+// these are UN-ignored and bind.
 %ignore AnalyticHestonHullWhiteEngine;   // unqualified HullWhite typedef
 %ignore AnalyticH1HWEngine;              // unqualified HullWhite typedef
 // 2b-2 (linearalgebra batch): QuantLib::Array is now a FIRST-CLASS marshalled type.
@@ -205,8 +207,10 @@ typedef int    intOrNull;
 // PiecewiseFlatForward curve spine; ignore the class templates/classes so no ctor
 // gateway is emitted.
 // VanillaSwap + DiscountingSwapEngine UN-ignored in Task 6 (swap surface).
-%ignore KInterpolatedYoYOptionletVolatilitySurface;
-%ignore QuantLib::KInterpolatedYoYOptionletVolatilitySurface;
+// KInterpolatedYoYOptionletVolatilitySurface: 2b-2 re-check -- the OO %extend-ctor path
+// now materialises the hand-written body in a helper carrying the full signature +
+// default-arg values (no make_shared<X>(extend-args) mismatch), and the reduced
+// default-arg overloads bind the dropped args to their defaults; UN-ignored.
 
 // --- Phase-2b-1: API-mismatch static members surfaced now that the OO backend
 // emits static-member gateways.  Each of these statics is declared in the SWIG .i
@@ -892,20 +896,16 @@ class DiscountingFxForwardEngine : public PricingEngine {
 //     shared_ptr<SwapIndex> (SwapIndex is %ignored slice-wide) and its caplet-smile ctor
 //     needs Handle<OptionletVolatilityStructure> + vector<Date>; constructed objects are
 //     the calibration target, not the smoke-test focus.
-//   * Gaussian1dModel::swapRate / swapAnnuity take shared_ptr<SwapIndex> with a
-//     ext::shared_ptr<SwapIndex>() default; SwapIndex is %ignored, so those two methods
-//     reference an unbound pointee.  %ignore them (the model's zerobond/numeraire/
-//     forwardRate surface is the bound, drivable part).  2b-2: SwapIndex is slice-wide
-//     %ignore'd (shared_ptr<Derived> ctor cast gap).
+//   * Gaussian1dModel::swapRate / swapAnnuity take a trailing shared_ptr<SwapIndex>
+//     (defaulted ext::shared_ptr<SwapIndex>()) + Date/Period/Real args.  These were
+//     %ignore'd only because SwapIndex was %ignore'd slice-wide.  2b-2: SwapIndex is now
+//     bound (dynamic_cast-through-root ctor-arg recovery), and these are NATIVE methods
+//     whose default args expand into supported arities -> UN-ignored and bind.
 //   * calibrate(...) / calibrateVolatilitiesIterative(...) take a
 //     std::vector<shared_ptr<(Black)CalibrationHelper>> as a METHOD arg (vecobj-as-
 //     method-arg -> erroring stub; ctor-only capability) + an OptimizationMethod& -> the
 //     in-model calibration driver is not callable from Scilab (same vecobj-method-arg gap
 //     as CalibratedModel::calibrate).  2b-2: needs vecobj-as-method-arg marshalling.
-%ignore QuantLib::Gaussian1dModel::swapRate;
-%ignore QuantLib::Gaussian1dModel::swapAnnuity;
-%ignore Gaussian1dModel::swapRate;
-%ignore Gaussian1dModel::swapAnnuity;
 %include "../SWIG/gaussian1dmodel.i"
 
 // --- Phase-2b-2 (model batch): market-model / LMM machinery -----------------
@@ -1172,13 +1172,11 @@ class DiscountingFxForwardEngine : public PricingEngine {
 // nested Extrapolation enums.
 //
 // FixedLocalVolSurface::setInterpolation is a %extend with a default-arg
-// (const std::string& interpolator = "") whose zero-arg overload the OO backend emits
-// WITHOUT the `interpolator` parameter, yet the (shared) body still references it ->
-// "use of undeclared identifier 'interpolator'".  Same %extend-default-arg mis-emit
-// family as BlackVarianceCurve/BlackVarianceSurface (already slice-wide %ignore'd).
-// %ignore just this member -- the ctors set a default interpolation, so the surface
-// is fully usable without it.  2b-2: needs %extend default-arg-overload param retention.
-%ignore FixedLocalVolSurface::setInterpolation;
+// (const std::string& interpolator = "") whose zero-arg overload the OO backend used to
+// emit WITHOUT the `interpolator` parameter, yet the (shared) body still referenced it ->
+// "use of undeclared identifier 'interpolator'".  2b-2: the OO backend now binds dropped
+// defaulted %extend args to their default values inside the reduced helper, so this
+// member is UN-ignored and binds.
 %include "../SWIG/localvolatilities.i"
 
 // volatilitymodels.i: historical-vol estimators (ConstantEstimator / ParkinsonSigma /
