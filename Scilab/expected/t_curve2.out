@@ -1,0 +1,12 @@
+RESULT-BEGIN
+zc_zero_node=0.032000
+zc_zero_mid=0.033496
+zc_disc_node=0.968507
+zc_disc_mid=0.951041
+dc_disc_node=0.970000
+dc_disc_mid=0.949844
+dc_zero_mid=0.034336
+fc_disc_node=0.967539
+fc_disc_mid=0.950326
+fc_fwd_mid=0.036000
+RESULT-END

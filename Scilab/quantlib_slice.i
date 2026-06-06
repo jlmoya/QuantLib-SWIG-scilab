@@ -292,6 +292,29 @@ typedef int    intOrNull;
 %include "../SWIG/ratehelpers.i"
 %include "../SWIG/piecewiseyieldcurve.i"
 
+// --- Interpolated yield curves (Phase-2b-2) ---------------------------------
+// InterpolatedZeroCurve / InterpolatedDiscountCurve / InterpolatedForwardCurve are
+// %template'd (ZeroCurve = InterpolatedZeroCurve<Linear>, DiscountCurve =
+// InterpolatedDiscountCurve<LogLinear>, ForwardCurve = InterpolatedForwardCurve<
+// BackwardFlat>, plus cubic/loglinear/parabolic variants).  Their ctors take
+//     (const std::vector<Date>&, const std::vector<Rate|DiscountFactor>&,
+//      const DayCounter&, const Calendar& = Calendar(),
+//      const Interpolator& = Interpolator(), ...)
+// The std::vector<Date> FIRST arg is the new "vecvalobj" capability (a Scilab list of
+// Date _EObj, rebuilt by value in the ctor gateway); the std::vector<Rate> second arg
+// is "vec" (a Scilab row vector); DayCounter/Calendar are "valobj".  The reduced
+// 3-arg ctor overload (dates, values, dayCounter) is what emits and is smoke-tested
+// (t_curve2), cross-checked vs native QuantLib (golden_curve2.cpp).
+//
+// These three curve .i files all %include interpolation.i, which transitively pulls in
+// Array/Matrix (linearalgebra.i) and the optimizers; Array ctors are already %ignore'd
+// slice-wide and the interpolation Safe* classes take Array (not constructible from
+// Scilab) -- they register as types but their (Array,Array) ctors stay unbuilt, which
+// is fine (the curves use the DEFAULT interpolator).
+%include "../SWIG/zerocurve.i"
+%include "../SWIG/discountcurve.i"
+%include "../SWIG/forwardcurve.i"
+
 // --- Vanilla-swap surface (Task 6) ------------------------------------------
 %include "../SWIG/swap.i"
 
