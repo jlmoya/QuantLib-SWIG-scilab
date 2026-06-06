@@ -444,11 +444,16 @@ typedef int    intOrNull;
 %include "../SWIG/lookbackoptions.i"
 
 // asianoptions: continuous-averaging option + analytic geometric engines bind clean.
-// DiscreteAveragingAsianOption's only ctors both take std::vector<Date> fixingDates
-// (no vector<Date> typemap) -> unconstructible from Scilab; ignore the class.
-// 2b-2: needs vector<Date> typemap.
-%ignore DiscreteAveragingAsianOption;
-%ignore QuantLib::DiscreteAveragingAsianOption;
+// DiscreteAveragingAsianOption's two ctors both take a std::vector<Date> fixingDates arg.
+// 2b-2 (batch 2): RE-ENABLED -- vector<Date> is now a supported CTOR arg (vecvalobj: a
+// Scilab list of Date _EObj rebuilt by value in the ctor gateway, same path as the
+// InterpolatedZeroCurve(dates,...) ctor in t_curve2).  Both overloads
+// ((averageType, runningAccumulator, pastFixings, fixingDates, payoff, exercise) and
+// (averageType, fixingDates, payoff, exercise, allPastFixings=[])) now emit + construct;
+// priced with AnalyticDiscreteGeometricAveragePriceAsianEngine(process) -- smoke-tested
+// + cross-checked vs native (golden_inflation_mc.cpp).  Its %extend timeGrid() returns a
+// TimeGrid result -> bound (valobj return).
+//   %ignore DiscreteAveragingAsianOption;       // 2b-2 batch 2: un-ignored
 // MC Asian engine templates: %extend builder ctors with Null<Size>()/Null<Real>()
 // default args.  2b-2: RE-ENABLED via Fix 1 (Size args) + Fix 2 (backend qualifies
 // Null<> in the %extend-ctor helper).
@@ -460,12 +465,14 @@ typedef int    intOrNull;
 %include "../SWIG/asianoptions.i"
 
 // cliquetoptions: AnalyticCliquetEngine + AnalyticPerformanceEngine bind clean.
-// CliquetOption's only ctor takes std::vector<Date> resetDates -> unconstructible
-// from Scilab; keep it ignored (needs a vector<Date> typemap).
+// CliquetOption's only ctor takes (PercentageStrikePayoff, EuropeanExercise,
+// std::vector<Date> resetDates).
+// 2b-2 (batch 2): RE-ENABLED -- vector<Date> is now a supported CTOR arg (vecvalobj).
+// The ctor emits + constructs; priced with AnalyticCliquetEngine(process) -- smoke-tested
+// + cross-checked vs native (golden_inflation_mc.cpp).  PercentageStrikePayoff (a
+// StrikedTypePayoff) is bound via payoffs.i.
 // MCPerformanceEngine: 2b-2: RE-ENABLED (MC %extend ctor, Null<> now qualified).
-// 2b-2: CliquetOption still needs vector<Date> typemap.
-%ignore CliquetOption;
-%ignore QuantLib::CliquetOption;
+//   %ignore CliquetOption;       // 2b-2 batch 2: un-ignored
 //   %ignore MCPerformanceEngine;
 %include "../SWIG/cliquetoptions.i"
 
@@ -775,10 +782,19 @@ class DiscountingFxForwardEngine : public PricingEngine {
 //
 // Backend-gap handling (all SELF-HEAL under the OO backend -- no build break):
 //   * Free-function leg builders FixedRateLeg / IborLeg / OvernightLeg / CmsLeg /
-//     CmsZeroLeg / CmsSpreadLeg / MultipleResetsLeg / RangeAccrualLeg, the
-//     setCouponPricer(Leg,...) overloads, and the as_*_coupon() %inline casts are
-//     GLOBAL FREE FUNCTIONS -> dropped in OO mode (functionWrapper returns early).
-//     2b-2: free functions (OO mode drops them); construct coupons directly instead.
+//     CmsZeroLeg / CmsSpreadLeg / MultipleResetsLeg / RangeAccrualLeg are GLOBAL free
+//     functions.  2b-2 batch 2 re-check: global free-function emission DOES now emit a
+//     self-less Scilab gateway for each (they appear in loader.sce as FixedRateLeg /
+//     IborLeg / OvernightLeg and read their args off the Scilab stack).  HOWEVER every
+//     leg builder RETURNS a Leg (= std::vector<ext::shared_ptr<CashFlow>>) -- a free
+//     function vecobj RETURN, which the OO backend cannot deliver as a Scilab list, so
+//     the emitted gateway parses its args then hits `Scierror(...,"unsupported return
+//     type")`.  So the leg builders are CONSTRUCTIBLE-as-a-gateway but NON-FUNCTIONAL
+//     (cannot hand the built Leg back to Scilab); construct individual coupons directly
+//     (FixedRateCoupon/IborCoupon) and assemble a list(...) in Scilab instead.  The
+//     setCouponPricer(Leg,...) overloads and as_*_coupon() %inline casts are likewise
+//     GLOBAL; the casts emit and work (scalar shared_ptr return).
+//     2b-2: leg builders need method/free-function vector-of-objects RETURN (backend gap).
 //   * CashFlows::* statics take a `const Leg&` (= vector<shared_ptr<CashFlow>>) arg.
 //     A vecobj METHOD/STATIC arg cannot be marshalled through the framework invoke
 //     path -> the backend emits an erroring stub (compiles; throws if called).
@@ -1120,6 +1136,122 @@ class HestonSLVFDMModel {
     ext::shared_ptr<LocalVolTermStructure> localVol() const;
     ext::shared_ptr<LocalVolTermStructure> leverageFunction() const;
 };
+
+// --- Phase-2b-2 (batch 2): spread-over-base discount curve ------------------
+// spreaddiscountcurve.i: InterpolatedSpreadDiscountCurve<Interp> -- a YieldTermStructure
+// that multiplies a base curve's discount factors by an interpolated spread term
+// structure (the spread expressed as DiscountFactors at the given dates).  termstructures.i
+// + interpolation.i are already in the slice.
+//   * %template'd to SpreadDiscountCurve (=LogLinear), MonotonicLogCubicSpreadDiscountCurve,
+//     NaturalLogCubicSpreadDiscountCurve, LogMixedLinearCubicSpreadDiscountCurve.
+//   * ctor (Handle<YieldTermStructure> baseCurve, vector<Date> dates, vector<DiscountFactor>
+//     dfs, Interpolator=default): Handle<YTS> is valobj, vector<Date> is vecvalobj (list of
+//     Date _EObj), vector<DiscountFactor> is vec (row vector) -- all supported -> the 3-arg
+//     ctor emits + constructs.  As a YieldTermStructure it carries the NAMED discount()/
+//     zeroRate()/... methods -> the spread-discount VALUE is drivable + smoke-tested vs
+//     native (golden_inflation_mc.cpp).
+//   * baseCurve() returns a Handle (valobj) -> bound.  times()/dates()/data() return
+//     std::vector by const-ref and nodes() returns vector<pair<Date,DiscountFactor>>
+//     -- method vector RETURNs -> erroring stubs (method vector-return gap; the discount
+//     value itself is the bound/verified surface).
+%include "../SWIG/spreaddiscountcurve.i"
+
+// --- Phase-2b-2 (batch 2): fitted-bond discount curve -----------------------
+// fittedbondcurve.i: FittedBondDiscountCurve + the FittingMethod hierarchy
+// (ExponentialSplinesFitting / NelsonSiegelFitting / SvenssonFitting / CubicBSplinesFitting
+// / SimplePolynomialFitting / SpreadFittingMethod).  termstructures.i + interpolation.i +
+// ratehelpers.i + optimizers.i are all already in the slice (the BondHelper hierarchy comes
+// from ratehelpers.i; Constraint/OptimizationMethod from optimizers.i).
+//   * FittingMethod is an abstract base (pure-virtual dtor) -- no ctor gateway; its NAMED
+//     accessors size()/numberOfIterations()/minimumCostValue()/constrainAtZero() bind and
+//     solution()/weights() return Array (qlarray return -> supported) -> drivable post-fit.
+//   * FittedBondDiscountCurve ctors: the bond-helper ctor takes a
+//     std::vector<shared_ptr<BondHelper>> (vecobj CTOR arg -> supported via list(...)) +
+//     a FittingMethod (shared_ptr) + DayCounter/Calendar + Real/Size + an Array guess
+//     (defaulted Array() -> the qlarray default arg is read from the gateway).  Both the
+//     (Natural settlementDays, Calendar, helpers, ...) and (Date referenceDate, helpers,
+//     ...) overloads emit; the parameters-ctor (Array parameters) also emits.  As a
+//     YieldTermStructure its discount()/zeroRate() are NAMED -> the FITTED curve constructs
+//     AND runs an internal least-squares fit at first query (no Scilab callback -- the
+//     objective is internal to QuantLib) -> smoke-tested vs native.
+//   * The fitting-method ctors take Array weights/l2 (qlarray, defaulted Array()) +
+//     Constraint (valobj) + optional shared_ptr<OptimizationMethod>; ExponentialSplines/
+//     NelsonSiegel/Svensson/SimplePolynomial all construct from defaults; CubicBSplines
+//     takes a vector<Time> knotVector (vec ctor arg).  basisFunction(i,t) on CubicBSplines
+//     is a NAMED scalar method.
+%include "../SWIG/fittedbondcurve.i"
+
+// --- Phase-2b-2 (batch 2): inflation (explicit canonical entry point) --------
+// inflation.i was ALREADY pulled in transitively via bonds.i (bonds.i %includes
+// inflation.i); the whole inflation surface (the abstract InflationTermStructure /
+// ZeroInflationTermStructure / YoYInflationTermStructure bases, the index hierarchy
+// InflationIndex -> ZeroInflationIndex / YoYInflationIndex + the concrete EUHICP / EUHICPXT
+// / FRHICP / UKRPI / UKHICP / USCPI / ZACPI / AUCPI zero indexes and the YY* year-on-year
+// indexes, the CPI utility enum + statics, the inflation coupons/cashflows/pricers, the
+// PiecewiseZeroInflation / PiecewiseYoYInflation / ZeroInflationCurve / YoYInflationCurve
+// curves, the ZeroCouponInflationSwap / YearOnYearInflationSwap / CPISwap instruments +
+// their helpers + YoY cap/floor engines + price surfaces) is therefore ALREADY bound and
+// compiling in the slice.  This explicit %include is the canonical entry point and is a
+// no-op under the #ifndef quantlib_inflation_i guard.
+//
+// Bound + smoke-tested surface (cross-checked vs native in golden_inflation_mc.cpp):
+//   * a ZeroInflationIndex (EUHICP / USCPI) constructs; addFixing(date,value) (from the
+//     Index base) + fixing(date) give the index level (no curve needed for a past fixing).
+//   * an InterpolatedZeroInflationCurve<Linear> (ZeroInflationCurve) constructs from
+//     (referenceDate, vector<Date> dates, vector<Rate> rates, frequency, dayCounter) ->
+//     vecvalobj + vec ctor args -> supported; its zeroRate(date)/zeroRate(time) are NAMED
+//     ZeroInflationTermStructure methods -> the inflation zero rate is drivable + verified.
+// Capability gaps within inflation (all SELF-HEAL -- no build break):
+//   * CPILeg / yoyInflationLeg are GLOBAL free functions -> now EMITTED as self-less Scilab
+//     gateways (funcName(args)); but their Leg (vector<shared_ptr<CashFlow>>) RETURN is a
+//     method/free-function vecobj return -> erroring stub (cannot deliver a list out).
+//   * the curve dates()/times()/data()/rates() const-ref vector returns + nodes()
+//     vector<pair> returns are method vector RETURNs -> erroring stubs.
+//   * inflationPeriod returns std::pair<Date,Date> (DatePair %template) BY VALUE: a
+//     value-class return that the OO backend cannot deliver as a Scilab object -> stub.
+//   * the CPISwap / YoY swap fixedLeg()/inflationLeg()/cpiLeg() Leg returns -> stubs;
+//     fairRate()/NPV() scalar methods bind (need a coupon pricer + curve set up).
+//   * setSeasonality/seasonality() take/return shared_ptr<Seasonality> -> bound.
+%include "../SWIG/inflation.i"
+
+// --- Phase-2b-2 (batch 2): functions.i --------------------------------------
+// functions.i: the UnaryFunction / BinaryFunction / ArrayFunction / CostFunction adapter
+// classes.  EVERY class in this module is wrapped in `#if defined(SWIGPYTHON) ... #elif
+// SWIGJAVA ... #elif SWIGCSHARP ... #endif` and is a DIRECTOR/CALLBACK adapter that wraps a
+// host-language function object (PyObject* / a Java/C# delegate) so C++ can call back into
+// it.  Under SWIGSCILAB none of those branches is active, so the module is EMPTY -- there is
+// NO Scilab-visible class or function to bind.  Even if a branch were added, a Scilab
+// function cannot be passed to C++ as a callback (the documented director/callback gap), so
+// these adapters are fundamentally unbindable from Scilab.  Included here for completeness;
+// it contributes nothing to the Scilab surface (WHOLE-MODULE callback-blocked).
+%include "../SWIG/functions.i"
+
+// --- Phase-2b-2 (batch 2): Monte-Carlo tools --------------------------------
+// montecarlo.i: Path / Sample<Path> (SamplePath) / PathGenerator<GSG> / MultiPath /
+// MultiPathGenerator<GSG> / BrownianBridge.  stochasticprocess.i + randomnumbers.i +
+// linearalgebra.i are all already in the slice.
+//   * Path: private default ctor (built only by a generator), NAMED scalar accessors
+//     length()/value(i)/front()/back()/time(i) -> all bind + drivable.  The Python
+//     __getitem__ %extend is SWIGPYTHON-only (no Scilab surface).
+//   * Sample<Path> / Sample<MultiPath> (%template SamplePath/SampleMultiPath): the
+//     %extend value()/weight() accessors come from randomnumbers.i's Sample<T> %extend;
+//     Sample<Path>::value() returns a Path BY VALUE (valobj return -> bound), so a drawn
+//     path is gen.next().value() then path.value(i).
+//   * PathGenerator<GSG> (GaussianPathGenerator / GaussianSobolPathGenerator /
+//     InvCumulativeMersenneTwisterPathGenerator): ctor takes shared_ptr<StochasticProcess>
+//     + Time/Size + a GSG generator (by value -> the RNG-sequence valobj) + bool ->
+//     all supported; next()/antithetic() return const Sample<Path>& (valobj return),
+//     size()/timeGrid() bind.  Smoke-tested: a 1-D BS process path draw vs native.
+//   * BrownianBridge: ctors (Size) / (vector<Time>) / (TimeGrid) -> supported; size()
+//     is a NAMED scalar accessor (bound + smoke-tested).  Its times()/leftWeight()/
+//     rightWeight()/stdDeviation() return std::vector<Real> BY VALUE and the %extend
+//     transform()/bridgeIndex()/leftIndex()/rightIndex() return std::vector<Real|unsigned>
+//     -- method vector RETURNs -> erroring stubs (method vector-return round-trip gap);
+//     the size() accessor + construction is the bound/verifiable surface.
+//   * getCovariance(...) is a %inline GLOBAL free function -> emitted as a self-less
+//     Scilab gateway (funcName(args)); its args are Array + Matrix (both first-class
+//     marshalled) and it returns a Matrix -> bound + smoke-tested vs native.
+%include "../SWIG/montecarlo.i"
 
 // --- Evaluation-date accessor (Task 10) -------------------------------------
 // QuantLib's global evaluation date is reached via the Settings singleton.

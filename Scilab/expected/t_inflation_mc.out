@@ -1,0 +1,15 @@
+RESULT-BEGIN
+spread_disc_node=0.960741
+spread_disc_mid=0.944090
+fitted_disc_1y=0.966346
+fitted_disc_2y=0.934160
+cpi_fixing=310.000000
+infl_zero_node=0.025992
+infl_zero_mid=0.026493
+asian_npv=6.721849
+cliquet_npv=13.852124
+bb_size=4
+cov_00=0.040000
+cov_01=0.030000
+cov_11=0.090000
+RESULT-END
