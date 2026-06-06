@@ -275,15 +275,16 @@ typedef int    intOrNull;
 // forward: Forward (private ctor -> abstract base; methods + casts registered) and
 // BondForward.  2b-2: BondForward's ctor takes a required `Natural settlementDays`
 // (= unsigned int) arg -- now classifies via Fix 1.  Its ctor also takes a
-// `Position::Type` enum arg; `Position` is declared in fra.i (NOT in this slice), so
-// without it SWIG cannot resolve `Position::Type` and the OO backend drops the ctor.
-// Declare the minimal Position enum-struct here (matching QuantLib's, already in scope
-// via forward.i's `using QuantLib::Position;`) so `Position::Type` resolves and the
-// BondForward ctor gateway is emitted.
-struct Position {
-    enum Type { Long, Short };
-};
-%include "../SWIG/forward.i"
+// `Position::Type` enum arg.  `Position` (the enum-struct) is declared by fra.i, which
+// is included just below; fra.i transitively %includes forward.i (guarded), so the
+// BondForward ctor gateway sees the resolved Position::Type.
+//
+// --- Phase-2b-2 (rate/swap batch): FRA + Forward/BondForward --------------------
+// fra.i declares `struct Position { enum Type { Long, Short }; };` and (via
+// %include forward.i) the Forward/BondForward classes, plus ForwardRateAgreement
+// itself.  Include it ONCE here so Position is defined exactly once for the whole
+// slice (forward.i's BondForward ctor + ForwardRateAgreement both need Position::Type).
+%include "../SWIG/fra.i"
 
 // --- Yield-curve bootstrap spine (Task 11) ----------------------------------
 %include "../SWIG/indexes.i"
@@ -293,6 +294,109 @@ struct Position {
 
 // --- Vanilla-swap surface (Task 6) ------------------------------------------
 %include "../SWIG/swap.i"
+
+// --- Phase-2b-2: rate/swap instrument batch ---------------------------------
+// futures.i: OvernightIndexFuture + PerpetualFutures + DiscountingPerpetualFuturesEngine.
+// These types were already dragged in transitively via ratehelpers.i (the
+// OvernightIndexFutureRateHelper %include pulls futures.i); the explicit %include
+// below is the canonical entry point and is a no-op under the #ifndef guard.  All
+// three ctors take ext::shared_ptr/Handle/by-value (Period/Calendar/DayCounter) +
+// vector<Time>/vector<Rate>/vector<Spread> args -> all supported -> clean.
+%include "../SWIG/futures.i"
+
+// fxforward.i: FxForward (both ctors: explicit nominals OR forwardRate) +
+// DiscountingFxForwardEngine.  NOTE: fxforward.i's first %include is `ql.i` (the
+// QuantLib master include) which drags in the ENTIRE library surface (bonds /
+// BondFunctions::yieldBrent / interpolations / fittedbondcurve) -- much of which does
+// not compile under the OO backend.  We therefore do NOT %include fxforward.i; instead
+// the FxForward + DiscountingFxForwardEngine class declarations are inlined below
+// (verbatim from fxforward.i, minus the ql.i pull-in).  All ctor args are supported.
+%{
+using QuantLib::FxForward;
+using QuantLib::DiscountingFxForwardEngine;
+%}
+%shared_ptr(FxForward)
+class FxForward : public Instrument {
+  public:
+    FxForward(Real sourceNominal,
+              const Currency& sourceCurrency,
+              Real targetNominal,
+              const Currency& targetCurrency,
+              const Date& maturityDate,
+              bool paySourceCurrency,
+              Natural settlementDays = 2,
+              const Calendar& paymentCalendar = Calendar());
+    FxForward(Real sourceNominal,
+              const Currency& sourceCurrency,
+              const Currency& targetCurrency,
+              Real forwardRate,
+              const Date& maturityDate,
+              bool paySourceCurrency,
+              Natural settlementDays = 2,
+              const Calendar& paymentCalendar = Calendar());
+    Real sourceNominal() const;
+    const Currency& sourceCurrency() const;
+    Real targetNominal() const;
+    const Currency& targetCurrency() const;
+    const Date& maturityDate() const;
+    bool paySourceCurrency() const;
+    Real forwardRate() const;
+    Natural settlementDays() const;
+    const Calendar& settlementCalendar() const;
+    Date settlementDate() const;
+    Real fairForwardRate() const;
+    Real npvSourceCurrency() const;
+    Real npvTargetCurrency() const;
+};
+%shared_ptr(DiscountingFxForwardEngine)
+class DiscountingFxForwardEngine : public PricingEngine {
+  public:
+    DiscountingFxForwardEngine(
+        const Handle<YieldTermStructure>& sourceCurrencyDiscountCurve,
+        const Handle<YieldTermStructure>& targetCurrencyDiscountCurve,
+        const Handle<Quote>& spotFx);
+};
+
+// capfloor.i: CapFloor (abstract base) + Cap/Floor/Collar + BlackCapFloorEngine /
+// BachelierCapFloorEngine + MakeCapFloor builder.
+//   * The Cap/Floor/Collar DIRECT ctors take a `Leg const&` (= std::vector<ext::
+//     shared_ptr<CashFlow>> const&).  2b-2: the OO backend reports `Leg const&` as an
+//     unsupported parameter type and SKIPS those ctors (Warning 507) -- so the
+//     Cap/Floor/Collar classes are registered (methods + casts) but have NO ctor
+//     gateway.  Needs: vector<shared_ptr<X>>-typedef-as-const-ref ARG support.
+//   * Caps are therefore constructed via the MakeCapFloor builder (index + tenor +
+//     strike), whose makeCapFloor() returns ext::shared_ptr<CapFloor>.  This builds +
+//     prices cleanly with BlackCapFloorEngine(termStructure, Handle<Quote> vol, dc,
+//     displacement)  (smoke-tested in t_rates, cross-checked vs native).
+//   * The ConstantOptionletVolatility path (BlackCapFloorEngine(termStructure,
+//     Handle<OptionletVolatilityStructure>)) BUILDS but CRASHES at pricing time:
+//     calling a pointee virtual through Handle<OptionletVolatilityStructure> casts the
+//     stored handle object as an Observable-rooted object (it is rooted as the Handle
+//     itself), so the dynamic_cast in the emitted method dispatch faults.  Backend gap
+//     (Handle<T> pointee-method dispatch); reported, not bound for pricing.
+%include "../SWIG/capfloor.i"
+
+// swaption.i: Swaption (on a FixedVsFloatingSwap underlying) + BlackSwaptionEngine /
+// BachelierSwaptionEngine + MakeSwaption.
+// The Swaption ctor takes ext::shared_ptr<FixedVsFloatingSwap> (a VanillaSwap, built
+// as in t_swap) + ext::shared_ptr<Exercise>.  Settlement::Type / ::Method enum-structs
+// come from swaption.i.  Smoke-tested via BlackSwaptionEngine(discountCurve,
+// Handle<Quote> vol, ...) (the Handle<SwaptionVolatilityStructure> overload hits the
+// same Handle<T> pointee-dispatch backend gap as the optionlet-vol path above).
+//
+// 2b-2: NonstandardSwaption + FloatFloatSwaption are NOT bound.  Their %extend
+// calibrationBasket() bodies reference `BlackCalibrationHelper` unqualified (not
+// declared/`using`'d in this slice -> "unknown type name") and require
+// NonstandardSwap / FloatFloatSwap underlyings + SwapIndex (SwapIndex is already
+// %ignored slice-wide; the float-float / nonstandard swaps are not in the spine).
+// Ignore both classes so their gateways are not emitted; the plain Swaption + engines
+// + MakeSwaption remain bound.  Needs: BlackCalibrationHelper + NonstandardSwap/
+// FloatFloatSwap + SwapIndex (the value-object/calibration surface).
+%ignore NonstandardSwaption;
+%ignore QuantLib::NonstandardSwaption;
+%ignore FloatFloatSwaption;
+%ignore QuantLib::FloatFloatSwaption;
+%include "../SWIG/swaption.i"
 
 // --- Evaluation-date accessor (Task 10) -------------------------------------
 // QuantLib's global evaluation date is reached via the Settings singleton.

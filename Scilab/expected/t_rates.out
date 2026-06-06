@@ -1,0 +1,10 @@
+RESULT-BEGIN
+fra_forwardRate=0.019825
+fra_amount=-2590.431447
+fx_npv=22701.207932
+fx_fairFwd=1.127352
+oif_npv=98.022471
+cap_npv=0.042418
+floor_npv=0.000177
+swaption_npv=1527.373829
+RESULT-END
