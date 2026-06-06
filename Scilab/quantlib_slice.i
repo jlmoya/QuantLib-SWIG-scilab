@@ -283,6 +283,20 @@ typedef int    intOrNull;
 
 %include "../SWIG/common.i"
 %include "../SWIG/vectors.i"
+// --- infra/utility modules (foundational scalar typedefs + Null<T> machinery) ------
+// types.i: the QuantLib scalar typedefs (Integer/BigInteger/Natural/BigNatural/Real/
+// Decimal/Time/Rate/Spread/DiscountFactor/Volatility/Probability/Size).  No class
+// surface -- it only teaches SWIG the QuantLib type *names* so that members declared in
+// terms of them marshal as plain double/int.  Pulled in transitively by almost every
+// downstream module (the #ifndef guard makes those no-ops); included here as the
+// canonical entry point.  Infra: no user-callable Scilab surface.
+%include "../SWIG/types.i"
+// null.i: QuantLib::Null<T> sentinel machinery.  Under SWIGSCILAB it emits the
+// intOrNull/doubleOrNull typedefs (C-only %{ %} block) plus two %inline free functions
+// nullInt()/nullDouble() that return the QuantLib Null sentinels (the Python/Java/C#/R
+// typemaps are all #ifdef'd out).  nullInt()/nullDouble() ARE Scilab-callable free
+// functions; smoke-tested in t_infra.sce against native QuantLib.
+%include "../SWIG/null.i"
 // linearalgebra: Array / Matrix value types + SVD / SymmetricSchurDecomposition +
 // SalvagingAlgorithm.  Array<->Scilab row vector and Matrix<->Scilab matrix marshalling
 // is provided by the OO backend (qlarray/qlmatrix categories); the operations are the
@@ -1290,3 +1304,34 @@ class HestonSLVFDMModel {
 // %extend setEvaluationDate/getEvaluationDate methods from settings.i, so the
 // pricing scenarios pin the evaluation date through the real singleton via
 // Settings_instance().setEvaluationDate(date) -- no helper class needed.
+
+// --- infra/utility modules (containers + tracing toggles + std::tuple) -------------
+// tuple.i: bare forward-declarations of the std::tuple<> partial specializations with
+// %extend first()/second()/third() accessors.  No %template instantiation is requested
+// here (and QuantLib's Scilab SWIG layer never instantiates a concrete tuple), so SWIG
+// emits NO concrete class -- the templates are pure declarations.  Infra: no
+// user-callable Scilab surface (would need a %template to materialize a usable type).
+%include "../SWIG/tuple.i"
+// tracing.i: two %inline free functions enableTracing()/disableTracing() that flip the
+// QL_TRACE debug switch.  They ARE Scilab-callable global gateways; when QuantLib was
+// built without QL_ENABLE_TRACING (Homebrew default) they are no-op-but-safe, so they
+// bind and run.  Smoke-tested (call both) in t_infra.sce.
+%include "../SWIG/tracing.i"
+// timeseries.i: TimeSeries<Real> (%template RealTimeSeries, also VolatilityTimeSeries
+// typedef) + IntervalPrice + TimeSeries<IntervalPrice> (%template IntervalPriceTimeSeries)
+// + std::vector<IntervalPrice>.  RealTimeSeries is a genuinely usable date->Real
+// container: the %extend ctor (vector<Date>, vector<Real>) builds it from two Scilab
+// lists, and NAMED scalar/vector accessors size()/firstDate()/lastDate()/empty() (and the
+// dates()/values() vector returns) bind.  The __getitem__/__setitem__ subscript helpers
+// are SWIGPYTHON/SWIGR-only (no Scilab subscript surface).  IntervalPrice binds with its
+// scalar open()/close()/high()/low()/value(Type) accessors + the static maker/extractors.
+// Smoke-tested: build a RealTimeSeries from dates+values, check size()/firstDate()/
+// lastDate(), and an IntervalPrice's OHLC accessors, vs native QuantLib.
+%include "../SWIG/timeseries.i"
+// timebasket.i: TimeBasket -- a date->amount (Real) map container.  Ctors TimeBasket()
+// and TimeBasket(vector<Date>, vector<Real>) build it from two Scilab lists; size() is a
+// NAMED scalar accessor and rebin(vector<Date>) returns a TimeBasket BY VALUE (valobj
+// return) -- both bind.  The entire subscript/iterator %extend block (__getitem__/
+// __setitem__/items/__iter__/__contains__) is SWIGPYTHON-only, so under Scilab the class
+// is clean.  Smoke-tested: build a TimeBasket from dates+amounts, check size(), vs native.
+%include "../SWIG/timebasket.i"

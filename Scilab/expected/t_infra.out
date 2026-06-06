@@ -1,0 +1,15 @@
+RESULT-BEGIN
+nullInt=2147483647
+nullDouble=340282346638528859811704183484516925440.000000
+ts.size=3
+ts.empty=0
+ts.firstDate=43845
+ts.lastDate=43905
+ts.values: 1.500000 2.500000 3.500000
+ip.open=10.000000
+ip.close=11.000000
+ip.high=12.000000
+ip.low=9.000000
+ip.value(High)=12.000000
+tb.size=2
+RESULT-END
