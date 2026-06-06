@@ -481,6 +481,79 @@ class DiscountingFxForwardEngine : public PricingEngine {
 %ignore BondFunctions::yieldSecant;
 %include "../SWIG/bondfunctions.i"
 
+// --- Phase-2b-2: value-type + credit batch ----------------------------------
+// rounding.i: Rounding base + Up/Down/Closest rounding + Ceiling/FloorTruncation.
+// All ctors take plain Integer args -> new_ClosestRounding(prec) etc. all REGISTER
+// and build clean.  CAVEAT: the rounding "apply" entry point is operator()(Decimal)
+// -- under SWIGSCILAB it is NOT %rename'd (the %rename(apply) is SWIGCSHARP-only),
+// so the OO backend emits no NAMED method gateway for it (operator() needs a name
+// to be callable from Scilab).  The Rounding classes are thus constructible but the
+// numeric round cannot be invoked directly.  Money::rounded() (currency-internal
+// rounding) gives a separate, callable rounding path that IS smoke-tested.
+// 2b-2: needs operator() -> named-method binding to call user Rounding objects.
+%include "../SWIG/rounding.i"
+
+// money.i: Money value type.  Both ctors (Currency,Decimal) / (Decimal,Currency),
+// currency(), value(), rounded(), and the static setConversionType/setBaseCurrency
+// bind clean.  CAVEAT: the arithmetic operators (+ - * / and comparisons) are
+// declared ONLY under #if SWIGPYTHON||SWIGJAVA via %extend, so they are NOT visible
+// to SWIGSCILAB -> no operator gateways.  Money arithmetic is therefore exercised in
+// the smoke test by reading .value() and combining in Scilab; the value type itself
+// (construction + accessors + base-currency conversion) is what is bound + tested.
+// 2b-2: needs SWIGSCILAB operator-overload %extend (currently Python/Java-only) for
+// in-Scilab Money + Money / Money * scalar.
+//
+// Money::setConversionType / setBaseCurrency are %extend STATICS whose bodies forward
+// to Money::Settings::instance().conversionType()=... .  The OO static gateway emits a
+// call to the DECLARED name as a real member (Money::setConversionType(...)) -- which
+// does not exist in HB QuantLib 1.42.1 (the setting lives on Money::Settings) -> the
+// gateway fails to compile.  %ignore both; the smoke test uses NoConversion (the
+// default), so no base-currency conversion is needed.
+// 2b-2: %extend-static body not executed by OO backend (calls declared name as a
+// real member); needs %extend-static-body support OR a real Money:: static in HB QL.
+%ignore Money::setConversionType;
+%ignore Money::setBaseCurrency;
+%include "../SWIG/money.i"
+
+// exchangerates.i: ExchangeRate value type (source/target/rate, type(), exchange(),
+// static chain()) + ExchangeRateManager singleton.  ExchangeRate binds clean.
+%include "../SWIG/exchangerates.i"
+
+// --- credit batch -----------------------------------------------------------
+// creditdefaultswap.i is the top-level credit module: it %includes credit.i ->
+// defaultprobability.i (Protection enum, DefaultProbabilityTermStructure +
+// FlatHazardRate + the interpolated/piecewise curves + CDS rate helpers), then
+// defines CreditDefaultSwap + MidPointCdsEngine / IntegralCdsEngine / IsdaCdsEngine
+// + Claim / FaceValueClaim + MakeCreditDefaultSwap + CdsOption / BlackCdsOptionEngine.
+//
+// %ignore plan (filled in below as the build surfaces blockers):
+//   * Interpolated*Curve / PiecewiseFlatHazardRate: ctors take std::vector<Date>
+//     (no vector<Date> typemap).  -> bind FlatHazardRate only.
+//   * SpreadCdsHelper / UpfrontCdsHelper: curve-bootstrap helpers (used only to build
+//     piecewise default curves); not needed for the FLAT-hazard smoke test.
+//
+// CreditDefaultSwap::upfront() is a %extend method whose BODY uses bare Null<double>()
+// (returns the optional upfront as doubleOrNull).  The OO backend qualifies bare Null<>
+// only in %extend-CTOR helper signatures, not inside arbitrary %extend method bodies,
+// and the slice deliberately does NOT `using QuantLib::Null;` (it clashes with Scilab's
+// global `Null` enumerator from <ExternalObjects.h>).  So this one %extend body fails to
+// compile.  %ignore it -- fairUpfront()/runningSpread()/upfrontNPV() cover the upfront
+// surface for the smoke test; the optional-upfront getter is the only casualty.
+// 2b-2: needs bare-Null<> qualification inside %extend METHOD bodies (backend), OR a
+// non-Null %extend body upstream.
+%ignore CreditDefaultSwap::upfront;
+%include "../SWIG/creditdefaultswap.i"
+
+// convertiblebonds.i: ConvertibleZeroCouponBond / ConvertibleFixedCouponBond /
+// ConvertibleFloatingRateBond + BinomialConvertibleEngine<Tree> (%template'd to
+// CRR/JR/EQP/Trigeorgis/Tian/LR/J4).  All bond ctors take ext::shared_ptr<Exercise>,
+// vector<ext::shared_ptr<Callability>> (vecobj ctor arg -> supported), Date/Integer
+// by value, vector<Rate>/vector<Spread> (supported), Schedule/DayCounter; the engine
+// ctor takes shared_ptr<GeneralizedBlackScholesProcess> + Size steps + Handle<Quote>
+// creditSpread + an optional vector<shared_ptr<Dividend>>.  Callability/SoftCallability,
+// GeneralizedBlackScholesProcess and the binomial Tree tags are already bound.
+%include "../SWIG/convertiblebonds.i"
+
 // --- Evaluation-date accessor (Task 10) -------------------------------------
 // QuantLib's global evaluation date is reached via the Settings singleton.
 // The Scilab-OO backend now emits the static accessor Settings::instance()

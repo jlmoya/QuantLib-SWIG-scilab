@@ -1,0 +1,14 @@
+RESULT-BEGIN
+money_eur=100.00
+money_sum=350.00
+fx_rate=1.2500
+usd_value=125.00
+chain_rate=1.0000
+surv5y=0.904887
+haz5y=0.020000
+cds_npv=83823.11
+fair_spread=0.011880
+coupon_npv=-445754.83
+default_npv=529577.94
+conv_npv=113.2854
+RESULT-END
