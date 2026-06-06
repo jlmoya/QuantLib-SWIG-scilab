@@ -144,6 +144,15 @@ typedef int    intOrNull;
 // dropped param -> "use of undeclared identifier".  2b-2: the OO backend now binds the
 // dropped defaulted args to their default values inside the reduced %extend helper, so
 // these are UN-ignored and bind.
+// 2b-2 (vol-cube CTOR batch): the SABR/ZABR swaption-vol-cube CONSTRUCTORS additionally
+// take a std::vector<bool> isParameterFixed ("vecbool") and TWO nested
+// std::vector<std::vector<Handle<Quote>>> matrices (volSpreads, parametersGuess --
+// "vecvecvalobj").  Both ctor-arg shapes are now first-class in the OO backend (vector<bool>
+// marshalled from a Scilab boolean/numeric row vector; the nested list-of-lists of _EObj
+// rebuilt by value via the single-level vecvalobj reader per inner row), so the SABR/ZABR
+// cube ctors are now CONSTRUCTIBLE from Scilab (previously the ctor silently fell back to an
+// unreachable flat overload).  See test/t_volcube2.sce (+ native golden_volcube2.cpp): both
+// cubes construct and their smileSection()/volatility() match QuantLib exactly.
 // AnalyticHestonHullWhiteEngine / AnalyticH1HWEngine: were %ignore'd "unqualified HullWhite
 // typedef".  Same root cause + fix as FdHestonHullWhiteVanillaEngine above (the unqualified
 // `ext::shared_ptr<HullWhite>` pointee now resolves via the wrapper-scope `using
