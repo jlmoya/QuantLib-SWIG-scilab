@@ -46,6 +46,21 @@ namespace ext {
     using QuantLib::ext::nullopt;
 }
 
+// The Heston-HullWhite engines (options.i: AnalyticHestonHullWhiteEngine, AnalyticH1HWEngine,
+// FdHestonHullWhiteVanillaEngine) declare ctor args as ext::shared_ptr<HullWhite> /
+// ext::shared_ptr<HullWhiteProcess> -- spelled UNQUALIFIED.  options.i's using-declaration only
+// brings the engine NAME into the wrapper scope, not the pointee HullWhite (whose
+// using QuantLib::HullWhite lives in shortratemodels.i, which this slice does NOT include) --
+// so the emitted ctor gateway referenced an unresolved HullWhite.  HullWhiteProcess IS in scope
+// (stochasticprocess.i is included before options.i).  Folding HullWhite into the wrapper scope
+// here (it is a real QuantLib class fully declared by ql/quantlib.hpp above, no Scilab-macro
+// clash) lets the engine ctor gateways compile.  NB: a HullWhite model object cannot be
+// CONSTRUCTED from Scilab (shortratemodels.i is out of slice), so the AnalyticHestonHullWhite /
+// H1HW engines are build-only (no Scilab ctor arg to supply the model);
+// FdHestonHullWhiteVanillaEngine takes a HullWhiteProcess (which IS bound) and is fully
+// constructible + priceable.
+using QuantLib::HullWhite;
+
 // NOTE on QuantLib::Null:  many engine %extend builder ctors use Null<Size>() /
 // Null<Real>() (and -Null<Real>()) as default-arg values, emitted verbatim into the
 // generated wrapper.  We do NOT do `using QuantLib::Null;` here: Scilab's
@@ -114,7 +129,13 @@ typedef int    intOrNull;
 // registers the unqualified name; %ignore must use the unqualified spelling.
 %ignore CmsMarketCalibration;            // ctor takes non-const lvalue refs
 %ignore AnalyticHestonEngine;            // ::OptimalAlpha ctor wants raw engine ptr; std::complex mismatches
-%ignore FdHestonHullWhiteVanillaEngine;  // unqualified HullWhite typedef
+// FdHestonHullWhiteVanillaEngine: was %ignore'd "unqualified HullWhite typedef".  The real
+// cause was the UNQUALIFIED `HullWhite`/`HullWhiteProcess` pointee names in the emitted ctor
+// gateway (shortratemodels.i out of slice -> no `using QuantLib::HullWhite;`).  `HullWhite` is
+// now folded into the wrapper scope above (and HullWhiteProcess is already in scope via
+// stochasticprocess.i), so the ctor gateway compiles.  HullWhiteProcess IS bound, so this
+// engine is fully constructible + priceable from Scilab.  UN-ignored.
+//   %ignore FdHestonHullWhiteVanillaEngine;
 // BlackVarianceCurve / BlackVarianceSurface / SwaptionVolatilityMatrix /
 // SabrSwaptionVolatilityCube / ZabrSwaptionVolatilityCube were %ignore'd because each
 // has a %extend method/ctor with a DEFAULTED arg whose body references it (e.g.
@@ -123,8 +144,15 @@ typedef int    intOrNull;
 // dropped param -> "use of undeclared identifier".  2b-2: the OO backend now binds the
 // dropped defaulted args to their default values inside the reduced %extend helper, so
 // these are UN-ignored and bind.
-%ignore AnalyticHestonHullWhiteEngine;   // unqualified HullWhite typedef
-%ignore AnalyticH1HWEngine;              // unqualified HullWhite typedef
+// AnalyticHestonHullWhiteEngine / AnalyticH1HWEngine: were %ignore'd "unqualified HullWhite
+// typedef".  Same root cause + fix as FdHestonHullWhiteVanillaEngine above (the unqualified
+// `ext::shared_ptr<HullWhite>` pointee now resolves via the wrapper-scope `using
+// QuantLib::HullWhite;`).  The ctor gateways compile.  NB: a HullWhite *model* cannot be
+// CONSTRUCTED from Scilab (shortratemodels.i is out of slice), so these two are build-only
+// (no Scilab arg to supply the HullWhite model); they register but are not driven in t_tails.
+// UN-ignored (they build).
+//   %ignore AnalyticHestonHullWhiteEngine;
+//   %ignore AnalyticH1HWEngine;
 // 2b-2 (linearalgebra batch): QuantLib::Array is now a FIRST-CLASS marshalled type.
 // The Scilab-OO backend recognises QuantLib::Array by name (category "qlarray") and
 // marshals it to/from a Scilab double ROW VECTOR as a method/ctor/static arg AND as a
@@ -265,25 +293,25 @@ typedef int    intOrNull;
 // directly off the stack and rebuild the Leg, so the Leg-arg analytics with only simple
 // trailing args bind+run (startDate/maturityDate/previous|nextCashFlowDate/...Amount/
 // accrual*/accrued*/atmRate/yield/duration/convexity/basisPointValue/zSpread).  These
-// five names are ignored for reasons ORTHOGONAL to the Leg arg, and MUST be ignored here
+// npv / bps remain ignored for a reason ORTHOGONAL to the Leg arg, and MUST be ignored here
 // (before swap.i below pulls in cashflows.i transitively -- the class is parsed there):
-//   * previousCashFlow / nextCashFlow: %extend STATIC wrappers whose body returns
-//     *iterator; the OO static path invokes the real QuantLib::CashFlows::* (returns a
-//     Leg iterator, not shared_ptr<CashFlow>) -- %extend-static body not materialised.
 //   * npv / bps: have overloads taking InterestRate& / const YieldTermStructure& /
 //     Handle<YieldTermStructure>& / Spread whose by-value/handle marshalling does not
 //     bind (one gateway is shared across all overloads of a name).
-//   * npvbps: returns std::pair<Real,Real> (unsupported return type).
-%ignore QuantLib::CashFlows::previousCashFlow;
-%ignore QuantLib::CashFlows::nextCashFlow;
+// PREVIOUSLY-ignored, now UN-ignored (backend gained the capability):
+//   * previousCashFlow / nextCashFlow: %extend STATIC wrappers (body returns *iterator ->
+//     shared_ptr<CashFlow>).  The OO static path now MATERIALIZES the %extend-static body as
+//     a free helper and calls it (instead of the nonexistent CashFlows::previousCashFlow
+//     member), so these bind: the const Leg& arrives as a list(...) of CashFlow _EObj and the
+//     return is a single CashFlow _EObj (or empty).
+//   * npvbps: returns std::pair<Real,Real>.  The OO self-less-gateway return path now emits a
+//     std::pair<A,B> as a 2-item Scilab list (lst(1)=NPV, lst(2)=BPS).  Both npvbps overloads
+//     (the real static taking const YieldTermStructure&, and the %extend static taking
+//     Handle<YieldTermStructure>&) return the pair; whichever binds is exercised in t_tails.
 %ignore QuantLib::CashFlows::npv;
 %ignore QuantLib::CashFlows::bps;
-%ignore QuantLib::CashFlows::npvbps;
-%ignore CashFlows::previousCashFlow;
-%ignore CashFlows::nextCashFlow;
 %ignore CashFlows::npv;
 %ignore CashFlows::bps;
-%ignore CashFlows::npvbps;
 
 %include "../SWIG/common.i"
 %include "../SWIG/vectors.i"
@@ -1421,8 +1449,10 @@ class HestonSLVFDMModel {
 //     method/free-function vecobj return -> erroring stub (cannot deliver a list out).
 //   * the curve dates()/times()/data()/rates() const-ref vector returns + nodes()
 //     vector<pair> returns are method vector RETURNs -> erroring stubs.
-//   * inflationPeriod returns std::pair<Date,Date> (DatePair %template) BY VALUE: a
-//     value-class return that the OO backend cannot deliver as a Scilab object -> stub.
+//   * inflationPeriod returns std::pair<Date,Date> (DatePair %template) BY VALUE: the OO
+//     self-less-gateway return path now emits a std::pair<A,B> as a 2-item Scilab list whose
+//     value-class elements (here Date) are each a stored _EObj -> inflationPeriod(date,freq)
+//     now returns list(startDate, endDate), each a Date object (exercised in t_tails).
 //   * the CPISwap / YoY swap fixedLeg()/inflationLeg()/cpiLeg() Leg returns -> stubs;
 //     fairRate()/NPV() scalar methods bind (need a coupon pricer + curve set up).
 //   * setSeasonality/seasonality() take/return shared_ptr<Seasonality> -> bound.
