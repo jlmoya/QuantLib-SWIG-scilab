@@ -258,6 +258,20 @@ typedef int    intOrNull;
 %include "../SWIG/options.i"
 %include "../SWIG/payoffs.i"
 
+// --- Phase-2 (free functions): blackformula.i is a whole module of GLOBAL free
+// functions (blackFormula / blackFormulaImpliedStdDev / bachelierBlackFormula /
+// blackFormula{Cash,Asset}ItmProbability / ...).  Under the OO backend these are now
+// emitted as self-less Scilab gateways callable as funcName(args).  Their args are
+// Option::Type (enum -> supported), Real/Natural (double -> supported) and, for some
+// overloads, const ext::shared_ptr<PlainVanillaPayoff>& (obj -> supported); payoffs.i
+// (just included) provides PlainVanillaPayoff.  EXCEPTION: the BlackDeltaCalculator
+// class ctor/atmStrike take DeltaVolQuote::DeltaType / ::AtmType enums, and this slice
+// does NOT include volatilities.i (no DeltaVolQuote), so that class would reference an
+// undefined type -- %ignore it; the free-function surface is what we bind here.
+%ignore BlackDeltaCalculator;
+%ignore QuantLib::BlackDeltaCalculator;
+%include "../SWIG/blackformula.i"
+
 // --- Phase-2b-2: option modules (barrier/dividends/forward/lookback/asian/cliquet/basket)
 // DividendVector is a free function (dropped in OO mode) AND takes vector<Date>
 // (no typemap). Ignore it so SWIG doesn't try to emit a gateway for it.
