@@ -45,6 +45,15 @@ namespace ext {
     using QuantLib::ext::optional;
     using QuantLib::ext::nullopt;
 }
+
+// NOTE on QuantLib::Null:  many engine %extend builder ctors use Null<Size>() /
+// Null<Real>() (and -Null<Real>()) as default-arg values, emitted verbatim into the
+// generated wrapper.  We do NOT do `using QuantLib::Null;` here: Scilab's
+// <ExternalObjects.h> declares a global enum constant `Null` (SAE_NULL), so a global
+// using-declaration clashes with it (and bare `Null<...>` would bind to the enumerator,
+// not the template).  Instead the Scilab-OO backend qualifies the bare `Null<` token to
+// `QuantLib::Null<` when it materializes the %extend-ctor helper signature.  No
+// wrapper-scope using-declaration is needed.
 %}
 
 %include exception.i
@@ -114,20 +123,26 @@ typedef int    intOrNull;
 %ignore ZabrSwaptionVolatilityCube;      // %extend smileSection default-arg overload mis-emits `extr` ref
 %ignore AnalyticHestonHullWhiteEngine;   // unqualified HullWhite typedef
 %ignore AnalyticH1HWEngine;              // unqualified HullWhite typedef
+// 2b-2: QuantLib::Array (transitive via linearalgebra.i).  Its SWIG-declared ctor
+// Array(Size n, Real fill=0.0) now classifies (Fix 1), but ext::make_shared<Array>(
+// double,double) is AMBIGUOUS against the real header's Array(InputIterator,
+// InputIterator) template ctor (the iterator ctor is an exact double-arg match and
+// then fails inside std::distance/std::copy).  Array is not constructible from Scilab
+// (no Array typemap) and not a pricing-spine type; suppress its constructors so no
+// ctor gateway is emitted.  Type/method registration is unaffected.
+%ignore QuantLib::Array::Array;
+%ignore Array::Array;
 // Monte-Carlo engine %template instantiations (MCEuropeanEngine<PseudoRandom>, ...).
-// Now that the OO backend emits ctors for domain %template classes (needed for the
-// Handle<T> spine), these MC engine templates also try to emit ctors -- but their
-// builder-style ctor signatures (Size/bool/BigNatural mixes with defaulted args)
-// do not round-trip through the OO ctor path and fail to compile.  They are NOT part
-// of the analytic European-option spine; ignore the underlying class templates so no
-// ctor gateway is emitted for any of their %template instantiations.
-%ignore MCEuropeanEngine;
-%ignore MCAmericanEngine;
-%ignore MCEuropeanHestonEngine;
-%ignore MCDigitalEngine;
-%ignore MCForwardEuropeanBSEngine;
-%ignore MCForwardEuropeanHestonEngine;
-%ignore MCEuropeanGJRGARCHEngine;
+// 2b-2: RE-ENABLED.  Their %extend builder ctors emit Null<Size>()/Null<Real>() default
+// args; the Scilab-OO backend now qualifies those to QuantLib::Null<> (Fix 2) and the
+// Size/Natural ctor args now classify (Fix 1), so the %template ctor gateways compile.
+//   %ignore MCEuropeanEngine;
+//   %ignore MCAmericanEngine;
+//   %ignore MCEuropeanHestonEngine;
+//   %ignore MCDigitalEngine;
+//   %ignore MCForwardEuropeanBSEngine;
+//   %ignore MCForwardEuropeanHestonEngine;
+//   %ignore MCEuropeanGJRGARCHEngine;
 // AnalyticHestonEngine::OptimalAlpha is guarded out under SWIGSCILAB directly in
 // options.i (nested %extend ctor; %ignore of a flatnested-renamed class is not
 // honored by the OO backend).
@@ -204,26 +219,24 @@ typedef int    intOrNull;
 // 2b-2: needs vector<Date> typemap.
 %ignore DiscreteAveragingAsianOption;
 %ignore QuantLib::DiscreteAveragingAsianOption;
-// MC Asian engine templates: their %extend builder ctors emit unqualified Null<Size>()
-// / Null<Real>() default args into the wrapper, which don't compile (same class of
-// failure as the already-ignored MCEuropeanEngine family).  Not part of the analytic
-// spine; ignore the class templates so no %template ctor gateway is emitted.
-// 2b-2: MC %extend builder ctors (Null<> default args) don't round-trip.
-%ignore MCDiscreteArithmeticAPEngine;
-%ignore MCDiscreteArithmeticAPHestonEngine;
-%ignore MCDiscreteArithmeticASEngine;
-%ignore MCDiscreteGeometricAPEngine;
-%ignore MCDiscreteGeometricAPHestonEngine;
+// MC Asian engine templates: %extend builder ctors with Null<Size>()/Null<Real>()
+// default args.  2b-2: RE-ENABLED via Fix 1 (Size args) + Fix 2 (backend qualifies
+// Null<> in the %extend-ctor helper).
+//   %ignore MCDiscreteArithmeticAPEngine;
+//   %ignore MCDiscreteArithmeticAPHestonEngine;
+//   %ignore MCDiscreteArithmeticASEngine;
+//   %ignore MCDiscreteGeometricAPEngine;
+//   %ignore MCDiscreteGeometricAPHestonEngine;
 %include "../SWIG/asianoptions.i"
 
 // cliquetoptions: AnalyticCliquetEngine + AnalyticPerformanceEngine bind clean.
 // CliquetOption's only ctor takes std::vector<Date> resetDates -> unconstructible
-// from Scilab; ignore the class.  MCPerformanceEngine is an MC %extend template
-// (Null<> default args) -> ignore.
-// 2b-2: CliquetOption needs vector<Date>; MCPerformanceEngine MC %extend ctor.
+// from Scilab; keep it ignored (needs a vector<Date> typemap).
+// MCPerformanceEngine: 2b-2: RE-ENABLED (MC %extend ctor, Null<> now qualified).
+// 2b-2: CliquetOption still needs vector<Date> typemap.
 %ignore CliquetOption;
 %ignore QuantLib::CliquetOption;
-%ignore MCPerformanceEngine;
+//   %ignore MCPerformanceEngine;
 %include "../SWIG/cliquetoptions.i"
 
 // basketoptions: BasketOption + Min/Max/Spread payoffs + 2-asset spread engines
@@ -234,7 +247,8 @@ typedef int    intOrNull;
 //   DengLiZhouBasketEngine- ctor takes Matrix rho.                            2b-2: Matrix typemap.
 //   FdndimBlackScholesVanillaEngine - ctor takes Matrix rho.                  2b-2: Matrix typemap.
 //   HimalayaOption        - ctor takes std::vector<Date> fixingDates.         2b-2: vector<Date> typemap.
-//   MC*BasketEngine/MCEverestEngine/MCHimalayaEngine - MC %extend templates.  2b-2: MC %extend ctor (Null<> default args).
+//   MC*BasketEngine/MCEverestEngine - 2b-2: RE-ENABLED (MC %extend ctor, Null<> now qualified).
+//   MCHimalayaEngine      - 2b-2: still needs HimalayaOption (vector<Date>); kept ignored.
 %ignore AverageBasketPayoff;
 %ignore QuantLib::AverageBasketPayoff;
 %ignore ChoiBasketEngine;
@@ -245,25 +259,30 @@ typedef int    intOrNull;
 %ignore QuantLib::FdndimBlackScholesVanillaEngine;
 %ignore HimalayaOption;
 %ignore QuantLib::HimalayaOption;
-%ignore MCEuropeanBasketEngine;
-%ignore MCAmericanBasketEngine;
-%ignore MCEverestEngine;
-%ignore MCHimalayaEngine;
+//   %ignore MCEuropeanBasketEngine;
+//   %ignore MCAmericanBasketEngine;
+//   %ignore MCEverestEngine;
+%ignore MCHimalayaEngine;   // 2b-2: priced instrument HimalayaOption needs vector<Date>
 %include "../SWIG/basketoptions.i"
 
-// barrieroptions: BarrierOption family + analytic engines.
-// MCBarrierEngine is an MC %extend template (Null<> default args) -> ignore.
-// 2b-2: MC %extend ctor (Null<> default args).
-%ignore MCBarrierEngine;
+// barrieroptions: BarrierOption family + analytic engines + binomial + FD engines.
+// MCBarrierEngine: 2b-2: RE-ENABLED (MC %extend ctor, Null<> now qualified).
+// Binomial*BarrierEngine (Size steps) and FdBlackScholes{Barrier,Rebate}Engine
+// (Size tGrid/xGrid) are plain ctors now unblocked by Fix 1 (Size classifies).
+//   %ignore MCBarrierEngine;
 %include "../SWIG/barrieroptions.i"
 
 // forward: Forward (private ctor -> abstract base; methods + casts registered) and
-// BondForward (methods forwardPrice/cleanForwardPrice registered).  NOTE: BondForward
-// is NOT constructible from Scilab -- its ctor has a required `Natural settlementDays`
-// (= Size) arg, and the OO backend drops a ctor whose required arg is an unsupported
-// Size/Natural type (same as the dropped Binomial*BarrierEngine / FdBlackScholesAsian
-// ctors).  Kept for type+method registration; revisit when Size/Natural ctor args are
-// supported.  2b-2: BondForward ctor needs required Natural/Size arg support.
+// BondForward.  2b-2: BondForward's ctor takes a required `Natural settlementDays`
+// (= unsigned int) arg -- now classifies via Fix 1.  Its ctor also takes a
+// `Position::Type` enum arg; `Position` is declared in fra.i (NOT in this slice), so
+// without it SWIG cannot resolve `Position::Type` and the OO backend drops the ctor.
+// Declare the minimal Position enum-struct here (matching QuantLib's, already in scope
+// via forward.i's `using QuantLib::Position;`) so `Position::Type` resolves and the
+// BondForward ctor gateway is emitted.
+struct Position {
+    enum Type { Long, Short };
+};
 %include "../SWIG/forward.i"
 
 // --- Yield-curve bootstrap spine (Task 11) ----------------------------------
