@@ -36,15 +36,17 @@
 exec(get_absolute_file_path("t_swap.sce") + "../out/loader.sce", -1);
 mprintf("RESULT-BEGIN\n");
 
-// QuantLib enum codes: BusinessDayConvention ModifiedFollowing=1 ; DateGeneration
+// Enum values now come from the generated loader constants (no hard-coded ints).
 // Backward=0 ; VanillaSwap(Swap::Type) Payer=1 ; Thirty360::Convention BondBasis=1 ;
 // TimeUnit { Days=0, Weeks=1, Months=2, Years=3, Hours=4, Minutes=5, ... } so
 // Years=3, Months=2 (the earlier Years=5 was Minutes -> degenerate intraday schedule).
-ModifiedFollowing = 1;
-DateGeneration_Backward = 0;
-VanillaSwap_Payer = 1;
-Thirty360_BondBasis = 1;
-Years = 3; Months = 2;
+// Nested enums are emitted under their innermost enum name: Swap::Type -> Type_Payer,
+// DateGeneration::Rule -> Rule_Backward, Thirty360::Convention -> Convention_BondBasis.
+ModifiedFollowing = BusinessDayConvention_ModifiedFollowing;
+DateGeneration_Backward = Rule_Backward;
+VanillaSwap_Payer = Type_Payer;
+Thirty360_BondBasis = Convention_BondBasis;
+Years = TimeUnit_Years; Months = TimeUnit_Months;
 settlementDays = 2;
 
 dc365 = new_Actual365Fixed();

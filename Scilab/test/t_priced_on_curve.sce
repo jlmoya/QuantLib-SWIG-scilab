@@ -21,9 +21,13 @@
 exec(get_absolute_file_path("t_priced_on_curve.sce") + "../out/loader.sce", -1);
 mprintf("RESULT-BEGIN\n");
 
-// enum codes (QuantLib): TimeUnit Days=0, Months=2 ; BusinessDayConvention
-// ModifiedFollowing=1.  Option::Call = 1.
-Days = 0; Months = 2; ModifiedFollowing = 1;
+// Enum values now come from the generated loader constants (no hard-coded ints):
+// TimeUnit Days=0, Months=2 ; BusinessDayConvention ModifiedFollowing=1.
+Days = TimeUnit_Days; Months = TimeUnit_Months;
+ModifiedFollowing = BusinessDayConvention_ModifiedFollowing;
+// 2b-2: Type_Call (Option::Type) not safely generated -- the OO backend names nested
+// enums by their innermost enum name, so Option::Type::Call collides with
+// Callability::Type::Call (=0, emitted later, last-write-wins). Keep hard-coded =1.
 Option_Call = 1;
 settlementDays = 2;
 

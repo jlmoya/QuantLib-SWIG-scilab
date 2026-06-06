@@ -18,9 +18,12 @@
 exec(get_absolute_file_path("t_curve.sce") + "../out/loader.sce", -1);
 mprintf("RESULT-BEGIN\n");
 
-// enum codes (QuantLib): TimeUnit Days=0, Months=2 ; BusinessDayConvention
-// ModifiedFollowing=1 ; Compounding Continuous=2 ; Frequency Annual=1.
-Days = 0; Months = 2; ModifiedFollowing = 1; Continuous = 2; Annual = 1;
+// Enum values now come from the generated loader constants (no hard-coded ints):
+// TimeUnit Days=0, Months=2 ; BusinessDayConvention ModifiedFollowing=1 ;
+// Compounding Continuous=2 ; Frequency Annual=1.
+Days = TimeUnit_Days; Months = TimeUnit_Months;
+ModifiedFollowing = BusinessDayConvention_ModifiedFollowing;
+Continuous = Compounding_Continuous; Annual = Frequency_Annual;
 settlementDays = 2;
 
 today = new_Date(15, 6, 2023);
