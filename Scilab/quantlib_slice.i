@@ -359,12 +359,16 @@ class DiscountingFxForwardEngine : public PricingEngine {
 
 // capfloor.i: CapFloor (abstract base) + Cap/Floor/Collar + BlackCapFloorEngine /
 // BachelierCapFloorEngine + MakeCapFloor builder.
-//   * The Cap/Floor/Collar DIRECT ctors take a `Leg const&` (= std::vector<ext::
-//     shared_ptr<CashFlow>> const&).  2b-2: the OO backend reports `Leg const&` as an
-//     unsupported parameter type and SKIPS those ctors (Warning 507) -- so the
-//     Cap/Floor/Collar classes are registered (methods + casts) but have NO ctor
-//     gateway.  Needs: vector<shared_ptr<X>>-typedef-as-const-ref ARG support.
-//   * Caps are therefore constructed via the MakeCapFloor builder (index + tenor +
+//   * The Cap/Floor/Collar DIRECT ctors take a Leg (= std::vector<ext::shared_ptr<
+//     CashFlow>>) const& PLUS one or two std::vector<Rate> const& strike vectors, e.g.
+//     Cap(const std::vector<ext::shared_ptr<CashFlow>>&, const std::vector<Rate>&).
+//     The vector<shared_ptr> const-ref arg already classified as vecobj; the real
+//     blocker was the std::vector<Rate> const& (= vector<double> const&) strike arg,
+//     which the ctor param-type gate did not accept -- so the WHOLE ctor was dropped.
+//     The OO backend now reads vector<double> ctor args off the Scilab stack
+//     (swigOOrdVecD), so the Cap/Floor/Collar direct ctors now emit (new_Cap takes a
+//     list of CashFlow _EObj + a strike row-vector).
+//   * Caps may also be constructed via the MakeCapFloor builder (index + tenor +
 //     strike), whose makeCapFloor() returns ext::shared_ptr<CapFloor>.  This builds +
 //     prices cleanly with BlackCapFloorEngine(termStructure, Handle<Quote> vol, dc,
 //     displacement)  (smoke-tested in t_rates, cross-checked vs native).
