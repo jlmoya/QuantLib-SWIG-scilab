@@ -281,11 +281,12 @@ typedef int    intOrNull;
 // <Class>_value(self, array, list(helpers)).  Neither calibrate nor value needs a %ignore
 // now; both compile and register as top-level gateways across the model hierarchy
 // (HullWhite/Vasicek/G2/Gsr/MarkovFunctional/...).
-// Gsr re-declares calibrateVolatilitiesIterative with a vecobj-method-arg PLUS a
-// non-const std::vector<bool>& (in-out) param the self-ful gateway can't bind (the in-out
-// vector would marshal as a temporary) -> keep that ONE override ignored.
-%ignore QuantLib::Gsr::calibrateVolatilitiesIterative;
-%ignore Gsr::calibrateVolatilitiesIterative;
+// Gsr::calibrateVolatilitiesIterative(const vector<shared_ptr<BlackCalibrationHelper>>&,
+// OptimizationMethod&, const EndCriteria&, const Constraint& = {}, const vector<Real>& = {})
+// takes a vecobj method arg (helpers) plus obj/valobj/vec args -- all now handled by the
+// self-ful gateway -- so it binds as Gsr_calibrateVolatilitiesIterative(self, list(helpers),
+// method, endCriteria[, constraint[, weights]]).  (No longer ignored; an earlier note about a
+// std::vector<bool>& in-out param does not match this QL 1.42.1 overload.)
 
 // --- Phase-2b-2 (container method/static args): CashFlows analytics --------------
 // With vecobj-as-static-arg marshalling, the CashFlows::* statics that take a `const
@@ -392,14 +393,13 @@ typedef int    intOrNull;
 //     nextSequence(); Sample<vector<Real>>::value() is a vector-of-doubles METHOD RETURN
 //     (method vector round-trip gap) -> those draw paths construct but the sequence is not
 //     deliverable to Scilab.  SobolRsg etc. still construct (DirectionIntegers enum bound).
-//   * BrownianGenerator::nextStep(std::vector<Real>&) takes a NON-CONST std::vector<Real>&
-//     (an output/in-out parameter).  The OO backend marshals a vector method arg as a
-//     temporary (swigOOargV), which cannot bind to a non-const lvalue reference -> the
-//     emitted gateway fails to compile.  %ignore it (the method is on the abstract base
-//     BrownianGenerator; the LMM Brownian generators still construct via their factories).
-//     2b-2: needs non-const-vector& (in-out) method-arg marshalling.
-%ignore BrownianGenerator::nextStep;
-%ignore QuantLib::BrownianGenerator::nextStep;
+//   * BrownianGenerator::nextStep(std::vector<Real>&) returns Real (a weight) and FILLS a
+//     NON-CONST std::vector<Real>& step (an output/in-out parameter).  The OO backend now
+//     PROMOTES the in-out vector to an output: with a real Real return too, the self-ful
+//     gateway BrownianGenerator_nextStep(self [, step]) returns a Scilab list(weight, step).
+//     2b-2: re-enabled by the non-const-container& (in-out) gateway support.  (nextStep is
+//     pure-virtual on the abstract base; the concrete LMM Brownian generators construct via
+//     their factories, so the method registers/compiles though it needs a concrete self.)
 %include "../SWIG/randomnumbers.i"
 // integrals.i: numerical integrators.
 //   * Every "integrate a function" entry point is operator()(f,a,b) / integrate(f) where
@@ -968,20 +968,14 @@ class DiscountingFxForwardEngine : public PricingEngine {
 //     displacements/timeDependentVolatility/forwardRates/...) are method vec/vecobj
 //     returns -> erroring stubs (Matrix& returns DO marshal via qlmatrix).
 //   * LMMDriftCalculator::compute*(...) all take a NON-CONST std::vector<Real>& drifts
-//     out-param -> the OO backend marshals a vector method arg as a temporary, which
-//     cannot bind to a non-const lvalue ref -> emitted gateway fails to COMPILE.  The
-//     same applies to MarketModelEvolver (its driver methods need a CurveState& and the
-//     factory plumbing).  %ignore the non-const-vector& compute* members.  2b-2: needs
-//     non-const-vector& (in-out) method-arg marshalling (same gap as BrownianGenerator::
-//     nextStep, already %ignore'd).
+//     out-param (void return).  The OO backend now PROMOTES that in-out vector to the
+//     gateway's single output: LMMDriftCalculator_compute(self, curveState) -> drifts (a row
+//     vector).  LMMDriftCalculator is directly constructible (Matrix + vectors + Size args)
+//     and LMMCurveState(vector<Time>) too, so compute(curveState, drifts) is drivable.  The
+//     overloads taking `const std::vector<Rate>& fwds` first (also with a vec& out) bind
+//     likewise.  2b-2: re-enabled by the non-const-container& (in-out) gateway support.
 //   * The free functions checkCompatibility/isInTerminalMeasure/terminalMeasure/... are
 //     %inline GLOBAL -> dropped in OO mode (functionWrapper returns early).  2b-2: free fns.
-%ignore LMMDriftCalculator::compute;
-%ignore LMMDriftCalculator::computePlain;
-%ignore LMMDriftCalculator::computeReduced;
-%ignore QuantLib::LMMDriftCalculator::compute;
-%ignore QuantLib::LMMDriftCalculator::computePlain;
-%ignore QuantLib::LMMDriftCalculator::computeReduced;
 // EvolutionDescription's sole (%extend) ctor's 3-arg arity takes a
 // std::vector<std::pair<unsigned int,unsigned int>> relevanceRates (defaulted {}); the
 // OO backend's vecvalobj builder mangles the element type `std::pair<unsigned int,
@@ -1225,6 +1219,35 @@ class DiscountingFxForwardEngine : public PricingEngine {
 // a shared_ptr<StrippedOptionletBase> into an OptionletVolatilityStructure.
 %include "../SWIG/old_volatility.i"
 
+// --- Phase-2b-2 (FDM operator framework): fdm.i -----------------------------
+// fdm.i is the finite-difference operator/mesher layer (FdmLinearOpLayout /
+// FdmLinearOpIterator / FdmMesher / the Fdm*Op operators / FdmSchemeDesc / the FDM
+// boundary conditions).  It was whole-module-blocked in 2b-2 by two backend gaps that are
+// now implemented in the scilab-oo backend:
+//   * std::vector<unsigned int> method args/returns -- the layout/iterator expose
+//     dim()/spacing()/coordinates() over std::vector<unsigned int> (== std::vector<Size>/
+//     <Natural>).  Now marshalled as Scilab double row vectors (category "vecu").
+//   * non-const Array& (in-out) -- some FDM ops take/return a non-const Array&.  Now
+//     promoted to an extra Scilab output by the self-ful gateway (category in-out ref).
+// fdm.i's prerequisites (common/vectors/options/basketoptions/dividends/settings/
+// shortratemodels) are all already %include'd above, so the new transitive surface is just
+// the FDM operator/mesher/boundary-condition layer.  The Python/Java/C#-only director proxy
+// classes inside fdm.i (FdmLinearOpCompositeProxy / *Delegate, FdmStepConditionProxy, ...)
+// are guarded by `#if defined(SWIGPYTHON)`/`SWIGJAVA`/`SWIGCSHARP` and are simply absent for
+// Scilab (we do not subclass FDM operators from Scilab); the concrete operators, meshers,
+// layout/iterator and scheme descriptors bind through the ordinary value/object marshalling.
+//
+// One residual %ignore: FdmStepConditionComposite::conditions() returns
+// `const std::vector<ext::shared_ptr<StepCondition<Array> > >&` (a vecobj return).  The OO
+// vecobj-return path stores each element via swigOOstoreVecObjIds<Root>, but the element's
+// hierarchy ROOT here is the TEMPLATE-ID `StepCondition<Array>`, for which the helper's
+// template-argument deduction fails to compile.  The composite is still fully constructible
+// and its other members bind; only this getter is dropped.  (Backend gap: vecobj return
+// whose element hierarchy-root is itself a template instance.)
+%ignore QuantLib::FdmStepConditionComposite::conditions;
+%ignore FdmStepConditionComposite::conditions;
+%include "../SWIG/fdm.i"
+
 // --- Phase-2b-2 (model batch): Heston stochastic-local-vol (SLV) ------------
 // slv.i: HestonSLVProcess + HestonSLVMCModel + HestonSLVFDMModel +
 // HestonSLVFokkerPlanckFdmParams + FdmHestonGreensFct (enum struct).  Pulls fdm.i
@@ -1259,27 +1282,18 @@ class DiscountingFxForwardEngine : public PricingEngine {
 // one fdm.i type the params struct references -- FdmSquareRootFwdOp::TransformationType
 // (enum { Plain, Power, Log }) -- is provided minimally here (the full FdmSquareRootFwdOp
 // operator class is part of the fdm.i framework we deliberately skip).
-// 2b-2: fdm.i (FDM operator framework) is whole-module-blocked -- needs vector<unsigned int>
-// method-arg/return marshalling AND non-const-Array& (in-out) method-arg marshalling.
+// 2b-2: fdm.i (FDM operator framework) is now %include'd ABOVE (the two backend gaps it
+// needed -- vector<unsigned int> + non-const-Array& in-out -- are implemented), so the full
+// FdmSquareRootFwdOp (and its TransformationType enum, used by the params ctor below) comes
+// from there.  The former minimal FdmSquareRootFwdOp stub + its `using` are removed to avoid
+// a redefinition against fdm.i's real class.
 %{
 using QuantLib::HestonSLVProcess;
 using QuantLib::HestonSLVMCModel;
 using QuantLib::FdmHestonGreensFct;
 using QuantLib::HestonSLVFDMModel;
 using QuantLib::HestonSLVFokkerPlanckFdmParams;
-using QuantLib::FdmSquareRootFwdOp;
 %}
-
-// Minimal carrier for the FdmSquareRootFwdOp::TransformationType enum used by the
-// HestonSLVFokkerPlanckFdmParams ctor (the full FdmSquareRootFwdOp operator lives in the
-// skipped fdm.i framework).  Declared with a private ctor so no construction gateway is
-// emitted -- only the nested enum (FdmSquareRootFwdOp_Plain/_Power/_Log) is exported.
-class FdmSquareRootFwdOp {
-  public:
-    enum TransformationType { Plain, Power, Log };
-  private:
-    FdmSquareRootFwdOp();
-};
 
 %shared_ptr(HestonSLVProcess);
 class HestonSLVProcess : public StochasticProcess {
