@@ -19,13 +19,17 @@
 //                   Following, redemption 100
 //   engine        = DiscountingBondEngine(handle) (both)
 //
-// NOTE on BondFunctions and BondForward: both are present in the slice as TYPES but are
-// NOT exercised here because they SIGSEGV under the current backend (a `const Bond&`
-// valobj static arg, and a `shared_ptr<Bond>` ctor arg, are recovered with a plain
-// static_cast on an Observable-rooted store pointer -- the base-subobject offset is not
-// applied, so the recovered Bond is invalid; see quantlib_slice.i).  BondFunctions is
-// %ignored so no crashing gateways exist; the bond's OWN instance methods below deliver
-// the priced values, and yield/duration are covered by the C++ golden.
+// Golden bf_* / fwd_* values (golden_bonds.cpp):
+//   bf_accrued=0.000000  bf_yield=0.030471  bf_clean=108.931474  bf_bps=0.045735
+//   bf_duration=4.432494
+//   fwd_price=103.845242 fwd_clean=103.845242
+//
+// BondFunctions statics (each takes the bond as a `const Bond&` valobj arg) and the
+// BondForward ctor (`shared_ptr<Bond>` obj arg) are now exercised from Scilab: the OO
+// backend recovers the declared param type by dynamic_cast/dynamic_pointer_cast through
+// the stored Observable hierarchy root (Bond : Instrument : LazyObject : public *virtual*
+// Observable ...), so they no longer SIGSEGV.  Every value below is cross-checked against
+// golden_bonds.cpp.
 
 exec(get_absolute_file_path("t_bonds.sce") + "../out/loader.sce", -1);
 mprintf("RESULT-BEGIN\n");
@@ -69,5 +73,31 @@ zero.setPricingEngine(new_DiscountingBondEngine(h));
 mprintf("zero_npv=%.6f\n",   zero.NPV());
 mprintf("zero_clean=%.6f\n", zero.cleanPrice());
 mprintf("zero_dirty=%.6f\n", zero.dirtyPrice());
+
+// --- BondFunctions statics: each takes the FixedRateBond as a `const Bond&` (valobj)
+//     arg, recovered via dynamic_cast through the stored Observable root (the fix). ---
+Compounded = Compounding_Compounded;
+ModifiedDur = Duration_Modified;
+Clean      = BondPrice_Clean;
+
+cp  = fixedBond.cleanPrice();
+// yield(const Bond&, Bond::Price, DayCounter, Compounding, Frequency)
+price = new_BondPrice(cp, Clean);
+yld = BondFunctions_yield(fixedBond, price, fixDC, Compounded, Annual);
+mprintf("bf_accrued=%.6f\n",  BondFunctions_accruedAmount(fixedBond));       // arity-1 valobj
+mprintf("bf_yield=%.6f\n",    yld);
+mprintf("bf_clean=%.6f\n",    BondFunctions_cleanPrice(fixedBond, yld, fixDC, Compounded, Annual));
+mprintf("bf_bps=%.6f\n",      BondFunctions_bps(fixedBond, yld, fixDC, Compounded, Annual));
+ir = new_InterestRate(yld, fixDC, Compounded, Annual);
+mprintf("bf_duration=%.6f\n", BondFunctions_duration(fixedBond, ir, ModifiedDur));
+
+// --- BondForward over the FixedRateBond: ctor takes a `shared_ptr<Bond>` (obj) arg,
+//     recovered via dynamic_pointer_cast through the stored Observable root. ---
+Long = Position_Long;
+fwdMaturity = cal.adjust(new_Date(17, 6, 2024));
+bf = new_BondForward(fixedBond.settlementDate(), fwdMaturity, Long, 100.0, ...
+                     settlementDays, fixDC, cal, Following, fixedBond, h, h);
+mprintf("fwd_price=%.6f\n", bf.forwardPrice());
+mprintf("fwd_clean=%.6f\n", bf.cleanForwardPrice());
 
 mprintf("RESULT-END\n");

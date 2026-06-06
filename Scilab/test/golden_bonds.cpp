@@ -26,15 +26,14 @@
 //                  Thirty360(BondBasis), TARGET, Following, bond=fixedBond,
 //                  discountCurve=handle.  Prints forwardPrice + cleanForwardPrice.
 //
-// Prints one key=value per line.  The Scilab smoke test (t_bonds.sce) reproduces the
-// FIRST SEVEN keys (fixed_* / zero_*) exactly -- those go through bond INSTANCE methods,
-// which the OO backend recovers correctly.  The remaining keys (bf_yield / bf_duration /
-// fwd_price / fwd_clean) are NATIVE-ONLY cross-checks: they prove the scenario and the
-// BondForward + BondFunctions APIs are sound in C++.  They are NOT reproduced from
-// Scilab because the current OO backend SIGSEGVs on a `const Bond&` static arg
-// (BondFunctions) and on a `shared_ptr<Bond>` ctor arg (BondForward) -- it recovers the
-// declared type with a plain static_cast on the Observable-rooted store pointer, missing
-// the base-subobject offset.  See quantlib_slice.i / the task report.
+// Prints one key=value per line.  ALL keys are now reproduced EXACTLY from Scilab by
+// test/t_bonds.sce: the fixed_* / zero_* keys go through bond INSTANCE methods; the
+// bf_* keys exercise BondFunctions STATICS (each takes the bond as a `const Bond&`
+// valobj arg) and the fwd_* keys construct + price a BondForward (a `shared_ptr<Bond>`
+// ctor arg).  The OO backend now recovers a class-by-ref/value (valobj) and
+// shared_ptr<Base> (obj) arg by dynamic_cast/dynamic_pointer_cast through the stored
+// Observable hierarchy root (Bond is rooted at its *virtual* Observable base), so these
+// no longer SIGSEGV.  This C++ golden is the authoritative cross-check for every pin.
 #include <ql/quantlib.hpp>
 #include <iostream>
 #include <iomanip>
@@ -83,13 +82,23 @@ int main() {
     std::cout << "zero_clean=" << zero.cleanPrice() << "\n";
     std::cout << "zero_dirty=" << zero.dirtyPrice() << "\n";
 
-    // --- BondFunctions: yield + duration from the model clean price ---
+    // --- BondFunctions statics (all take the bond as a `const Bond&` valobj arg) ---
     Real cp = fixedBond.cleanPrice();
+    // accruedAmount(const Bond&) -- arity-1 valobj static.
+    std::cout << "bf_accrued=" << BondFunctions::accruedAmount(fixedBond) << "\n";
+    // yield(const Bond&, Bond::Price, DayCounter, Compounding, Frequency).
     Rate yld = BondFunctions::yield(fixedBond,
                                     Bond::Price(cp, Bond::Price::Clean),
                                     fixDC, Compounded, Annual);
     std::cout << "bf_yield=" << yld << "\n";
-
+    // cleanPrice(const Bond&, Rate, DayCounter, Compounding, Frequency) -- round-trips
+    // the model clean price from the yield just solved.
+    std::cout << "bf_clean=" << BondFunctions::cleanPrice(fixedBond, yld, fixDC,
+                                                          Compounded, Annual) << "\n";
+    // bps(const Bond&, Rate, DayCounter, Compounding, Frequency).
+    std::cout << "bf_bps=" << BondFunctions::bps(fixedBond, yld, fixDC,
+                                                 Compounded, Annual) << "\n";
+    // duration(const Bond&, InterestRate, Duration::Type).
     InterestRate ir(yld, fixDC, Compounded, Annual);
     Time dur = BondFunctions::duration(fixedBond, ir,
                                        Duration::Modified);

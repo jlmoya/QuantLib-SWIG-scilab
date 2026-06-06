@@ -449,33 +449,36 @@ class DiscountingFxForwardEngine : public PricingEngine {
 
 // bondfunctions.i: BondFunctions -- a class of STATIC methods.  EVERY BondFunctions
 // static takes the bond as a `const Bond&` (= a `valobj` argument) FIRST parameter.
-// The OO backend's static-gateway recovery for a class-by-ref/value arg emits
-//     *static_cast<Bond*>(env.store().objectPtr(_oid))
-// i.e. it casts the stored object's raw void* DIRECTLY to Bond*.  But every bond
-// (FixedRateBond/ZeroCouponBond/...) is stored in the OO object store ROOTED AT
-// `Observable` (Bond : Instrument : LazyObject : Observer,Observable -- multiple
-// inheritance).  static_cast<Bond*> on an Observable-rooted void* does NOT apply the
-// base-subobject offset, so the recovered Bond* is invalid and the first method the
-// static calls (e.g. bond.settlementDate()/bond.cashflows()) dereferences garbage and
-// SIGSEGVs.  (Contrast: INSTANCE-method self-recovery uses
-// dynamic_cast<Bond*>(static_cast<Observable*>(objectPtr)) -- correct -- which is why
-// every Bond instance method, including cleanPrice/dirtyPrice/NPV, works.)
+// Every bond (FixedRateBond/ZeroCouponBond/...) is stored in the OO object store
+// ROOTED AT `Observable` (Bond : Instrument : LazyObject : public *virtual*
+// Observable, public Observer).  The OO backend now recovers the `const Bond&`
+// (valobj) arg with
+//     *dynamic_cast<Bond*>(static_cast<Observable*>(env.store().objectPtr(_oid)))
+// i.e. it static_casts the stored void* back to the KNOWN Observable root, then
+// dynamic_casts DOWN to Bond -- RTTI traverses the multiple-inheritance / virtual-base
+// layout, so the recovered Bond& is valid.  (A bare static_cast<Bond*> on the
+// Observable-rooted void* missed the base-subobject offset and SIGSEGV'd; that backend
+// gap is now fixed, mirroring the instance-self and method `obj`-arg paths.)  This is
+// what unblocks every `const Bond&` BondFunctions static, exercised from Scilab in
+// test/t_bonds.sce and cross-checked against golden_bonds.cpp.
 //
-// Verified at runtime: BondFunctions_startDate / _maturityDate / _yield / _duration
-// all SIGSEGV (crash in QuantLib::Calendar::isBusinessDay / CashFlows::startDate via
-// the bad Bond&).  Because they CRASH rather than throw, %ignore the whole class so no
-// crashing gateways are emitted.  The same scenario's yield/duration are instead
-// cross-checked against the C++ golden (golden_bonds.cpp), and the bond's OWN instance
-// methods (cleanPrice/dirtyPrice/accruedAmount/NPV) deliver the priced values from
-// Scilab.
-//   2b-2: needs a backend fix to the static/method `valobj` (and `shared_ptr<Base>`)
-//   arg recovery -- recover the declared param type via
-//   dynamic_cast/dynamic_pointer_cast through the stored hierarchy root, exactly as the
-//   instance-self and the method `obj` arg paths already do.  Out of scope here (no
-//   backend changes).  The same gap makes BondForward's ext::shared_ptr<Bond> ctor arg
-//   SIGSEGV (see fra.i note in the report).
-%ignore BondFunctions;
-%ignore QuantLib::BondFunctions;
+// UNRELATED skip: bondfunctions.i declares `class BondFunctions` at GLOBAL scope (after
+// `using QuantLib::BondFunctions;`) and %extends it via the DefineYieldFunctionSolver
+// macro with `yield<Solver>` overloads named yieldBrent/yieldBisection/
+// yieldFalsePosition/yieldRidder/yieldSecant.  Their FIRST arg is a 1-D solver VALUE
+// (Brent/Ridder/...) from optimizers.i, which this slice does NOT %include, so it is not
+// a bound class; and the %extend body forwards to a non-existent
+// `BondFunctions::yield<Solver>`-named member.  The OO static path therefore emits a
+// call to a non-member (yieldBrent etc.) on an unbound arg type and fails to COMPILE.
+// This is orthogonal to the valobj/obj root-recovery fix (the regular
+// `BondFunctions::yield(const Bond&, Bond::Price, ...)` overload binds and is tested).
+// %ignore just these five solver-templated overloads -- by their SWIG-visible (global,
+// unqualified) class scope, BEFORE the %include so the gateways are never emitted.
+%ignore BondFunctions::yieldBrent;
+%ignore BondFunctions::yieldBisection;
+%ignore BondFunctions::yieldFalsePosition;
+%ignore BondFunctions::yieldRidder;
+%ignore BondFunctions::yieldSecant;
 %include "../SWIG/bondfunctions.i"
 
 // --- Evaluation-date accessor (Task 10) -------------------------------------

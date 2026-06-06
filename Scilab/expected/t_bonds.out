@@ -6,4 +6,11 @@ fixed_accrued=0.000000
 zero_npv=85.978881
 zero_clean=86.063724
 zero_dirty=86.063724
+bf_accrued=0.000000
+bf_yield=0.030471
+bf_clean=108.931474
+bf_bps=0.045735
+bf_duration=4.432494
+fwd_price=103.845242
+fwd_clean=103.845242
 RESULT-END
