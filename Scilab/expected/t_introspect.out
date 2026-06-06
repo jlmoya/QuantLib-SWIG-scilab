@@ -1,0 +1,17 @@
+RESULT-BEGIN
+ncf=6
+cf_last_amt=100.000000
+cf_last_date=46188
+cf0_amt=5.000000
+nred=1
+red0_amt=100.000000
+nsched=6
+sched0=44362
+schedN=46188
+nfix=10
+nflt=20
+ncurve=3
+curve0=44362
+nlegb=5
+legb0_amt=5.000000
+RESULT-END

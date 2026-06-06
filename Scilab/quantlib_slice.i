@@ -810,16 +810,14 @@ class DiscountingFxForwardEngine : public PricingEngine {
 //     CmsZeroLeg / CmsSpreadLeg / MultipleResetsLeg / RangeAccrualLeg are GLOBAL free
 //     functions.  2b-2 batch 2 re-check: global free-function emission DOES now emit a
 //     self-less Scilab gateway for each (they appear in loader.sce as FixedRateLeg /
-//     IborLeg / OvernightLeg and read their args off the Scilab stack).  HOWEVER every
-//     leg builder RETURNS a Leg (= std::vector<ext::shared_ptr<CashFlow>>) -- a free
-//     function vecobj RETURN, which the OO backend cannot deliver as a Scilab list, so
-//     the emitted gateway parses its args then hits `Scierror(...,"unsupported return
-//     type")`.  So the leg builders are CONSTRUCTIBLE-as-a-gateway but NON-FUNCTIONAL
-//     (cannot hand the built Leg back to Scilab); construct individual coupons directly
-//     (FixedRateCoupon/IborCoupon) and assemble a list(...) in Scilab instead.  The
+//     IborLeg / OvernightLeg and read their args off the Scilab stack).  Every leg
+//     builder RETURNS a Leg (= std::vector<ext::shared_ptr<CashFlow>>) -- a free-function
+//     vecobj RETURN.  NOW WORKING: the gateway return path hand-builds a Scilab list(...)
+//     of CashFlow _EObj, so the leg builders construct AND hand the Leg back (e.g.
+//     FixedRateLeg(schedule, dayCount, [notionals], [rates])).  Exercised + cross-checked
+//     in test/t_introspect.sce vs golden_introspect.cpp (nlegb / legb0_amt).  The
 //     setCouponPricer(Leg,...) overloads and as_*_coupon() %inline casts are likewise
 //     GLOBAL; the casts emit and work (scalar shared_ptr return).
-//     2b-2: leg builders need method/free-function vector-of-objects RETURN (backend gap).
 //   * CashFlows::* statics take a `const Leg&` (= vector<shared_ptr<CashFlow>>) arg.
 //     2b-2 (container method/static args): the static self-less gateway now READS the
 //     Scilab list(...) of CashFlow _EObj directly off the stack (swigOOrdVecObj) and
@@ -862,8 +860,10 @@ class DiscountingFxForwardEngine : public PricingEngine {
 //
 // Backend-gap handling (SELF-HEAL -- no build break):
 //   * Bond::cashflows() / Bond::redemptions() return a Leg (vector<shared_ptr>) BY
-//     VALUE -> method vecobj return -> erroring stub (cannot round-trip a list out of
-//     a framework method invoke).  2b-2: needs method vector-of-objects return.
+//     VALUE -> method vecobj return.  NOW WORKING: a method returning a vector-of-objects
+//     is routed to a SELF-FUL gateway (Bond_cashflows(bond) / Bond_redemptions(bond)) that
+//     hand-builds a Scilab list(...) of CashFlow _EObj.  Exercised + cross-checked in
+//     test/t_introspect.sce vs golden_introspect.cpp (ncf/cf_*/nred/red0_*).
 //   * Free functions simplifyNotificationGraph(Bond&,bool), sinkingSchedule(...),
 //     sinkingNotionals(...) (namespace QuantLib { }) and cleanPriceFromZSpread(...)
 //     (%inline) are GLOBAL -> dropped in OO mode.  2b-2: free functions.
