@@ -1,0 +1,9 @@
+RESULT-BEGIN
+cnd.call(0)=0.500000
+cnd.call(1)=0.841345
+nd.call(0)=0.398942
+spl.call(2.5)=6.200000
+call.payoff(120)=20.000000
+call.payoff(80)=0.000000
+put.payoff(80)=20.000000
+RESULT-END
