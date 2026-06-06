@@ -18,9 +18,9 @@
 // NOTE (binding coverage, see quantlib_slice.i for detail):
 //   * Cap/Floor are priced via MakeCapFloor (their direct Leg-ctors are skipped by the
 //     OO backend: `Leg const&` arg unsupported) and via the Handle<Quote> Black engine
-//     overload (the Handle<OptionletVolatilityStructure> overload BUILDS but crashes at
-//     pricing -- a Handle<T> pointee-dispatch backend gap).  Swaption likewise uses the
-//     Handle<Quote> engine overload.
+//     overload (flat vol).  The Handle<OptionletVolatilityStructure>/
+//     Handle<SwaptionVolatilityStructure> vol-SURFACE engine overloads are now priced
+//     in t_volengine (the class-aware ctor-overload discriminator routes them correctly).
 //   * BondForward is bound but NOT priced here: its ext::shared_ptr<Bond> ctor arg is
 //     cast without RTTI offset adjustment by the backend (bare static_pointer_cast<Bond>
 //     of an Observable-rooted ptr) -> segfault.  Reported as a backend gap.

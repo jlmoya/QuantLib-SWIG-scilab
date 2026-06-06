@@ -831,20 +831,23 @@ class DiscountingFxForwardEngine : public PricingEngine {
 //     prices cleanly with BlackCapFloorEngine(termStructure, Handle<Quote> vol, dc,
 //     displacement)  (smoke-tested in t_rates, cross-checked vs native).
 //   * The ConstantOptionletVolatility path (BlackCapFloorEngine(termStructure,
-//     Handle<OptionletVolatilityStructure>)) BUILDS but CRASHES at pricing time:
-//     calling a pointee virtual through Handle<OptionletVolatilityStructure> casts the
-//     stored handle object as an Observable-rooted object (it is rooted as the Handle
-//     itself), so the dynamic_cast in the emitted method dispatch faults.  Backend gap
-//     (Handle<T> pointee-method dispatch); reported, not bound for pricing.
+//     Handle<OptionletVolatilityStructure>)) now BUILDS and PRICES (t_volengine, cross-
+//     checked vs native).  It previously crashed: the engine ctor's same-arity
+//     Handle<Quote> overload was selected instead (both Handles arrive as Object slots,
+//     so the kind-only ctor-overload discriminator could not tell them apart), reinterpret-
+//     casting the vol-structure Handle as a Handle<Quote> -> SIGSEGV when the engine
+//     dispatched a pointee virtual.  The backend now discriminates object ctor args BY
+//     CLASS (env.isInstanceOf), routing the vol-structure Handle to the right overload.
 %include "../SWIG/capfloor.i"
 
 // swaption.i: Swaption (on a FixedVsFloatingSwap underlying) + BlackSwaptionEngine /
 // BachelierSwaptionEngine + MakeSwaption.
 // The Swaption ctor takes ext::shared_ptr<FixedVsFloatingSwap> (a VanillaSwap, built
 // as in t_swap) + ext::shared_ptr<Exercise>.  Settlement::Type / ::Method enum-structs
-// come from swaption.i.  Smoke-tested via BlackSwaptionEngine(discountCurve,
-// Handle<Quote> vol, ...) (the Handle<SwaptionVolatilityStructure> overload hits the
-// same Handle<T> pointee-dispatch backend gap as the optionlet-vol path above).
+// come from swaption.i.  Priced via BlackSwaptionEngine(discountCurve, Handle<Quote> vol,
+// ...) AND via the Handle<SwaptionVolatilityStructure> overload (t_volengine, cross-checked
+// vs native) -- the latter now routes correctly thanks to the class-aware ctor-overload
+// discriminator (see the optionlet-vol note above; both share the same prior crash cause).
 //
 // 2b-2: NonstandardSwaption + FloatFloatSwaption are NOT bound.  Their %extend
 // calibrationBasket() bodies reference `BlackCalibrationHelper` unqualified (not
