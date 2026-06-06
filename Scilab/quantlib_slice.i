@@ -402,6 +402,82 @@ class DiscountingFxForwardEngine : public PricingEngine {
 %ignore QuantLib::FloatFloatSwaption;
 %include "../SWIG/swaption.i"
 
+// --- Phase-2b-2: cashflow / bond batch --------------------------------------
+// cashflows.i: CashFlow base + concrete cashflows (SimpleCashFlow / Redemption /
+// AmortizingPayment / IndexedCashFlow), coupon hierarchy (Coupon / FixedRateCoupon /
+// FloatingRateCoupon / IborCoupon / OvernightIndexedCoupon / CappedFlooredCoupon ...),
+// coupon pricers (BlackIborCouponPricer ...) and the CashFlows analytics class.
+//
+// Backend-gap handling (all SELF-HEAL under the OO backend -- no build break):
+//   * Free-function leg builders FixedRateLeg / IborLeg / OvernightLeg / CmsLeg /
+//     CmsZeroLeg / CmsSpreadLeg / MultipleResetsLeg / RangeAccrualLeg, the
+//     setCouponPricer(Leg,...) overloads, and the as_*_coupon() %inline casts are
+//     GLOBAL FREE FUNCTIONS -> dropped in OO mode (functionWrapper returns early).
+//     2b-2: free functions (OO mode drops them); construct coupons directly instead.
+//   * CashFlows::* statics take a `const Leg&` (= vector<shared_ptr<CashFlow>>) arg.
+//     A vecobj METHOD/STATIC arg cannot be marshalled through the framework invoke
+//     path -> the backend emits an erroring stub (compiles; throws if called).
+//     2b-2: needs vecobj-as-method-arg marshalling.
+//   * OvernightIndexedCoupon / MultipleResetsCoupon getters returning
+//     vector<Date>/vector<Time>/vector<Rate> by const-ref -> vec/vecobj method return
+//     (erroring stub).  2b-2: needs method vector-return round-trip.
+// The CMS coupon classes (CmsCoupon / CmsSpreadCoupon / CappedFlooredCmsCoupon /
+// CappedFlooredCmsSpreadCoupon) and the CMS pricers take shared_ptr<SwapIndex> /
+// shared_ptr<SwapSpreadIndex> ctor args; SwapIndex/SwapSpreadIndex are %ignored
+// slice-wide (see top of file), so those ctor gateways reference an unbound pointee.
+// They still register as types; ctor construction from Scilab is not available.
+%include "../SWIG/cashflows.i"
+
+// bonds.i: Bond base + ZeroCouponBond / FixedRateBond / FloatingRateBond /
+// AmortizingFixedRateBond / AmortizingFloatingRateBond + DiscountingBondEngine +
+// BondPrice + the callable-bond surface.  Pulls inflation.i + shortratemodels.i
+// (re-includes of already-bound termstructures/cashflows/swap/options are no-ops;
+// the new transitive surface is interpolation/calibratedmodel/grid + the inflation
+// + short-rate model classes).
+//
+// Backend-gap handling (SELF-HEAL -- no build break):
+//   * Bond::cashflows() / Bond::redemptions() return a Leg (vector<shared_ptr>) BY
+//     VALUE -> method vecobj return -> erroring stub (cannot round-trip a list out of
+//     a framework method invoke).  2b-2: needs method vector-of-objects return.
+//   * Free functions simplifyNotificationGraph(Bond&,bool), sinkingSchedule(...),
+//     sinkingNotionals(...) (namespace QuantLib { }) and cleanPriceFromZSpread(...)
+//     (%inline) are GLOBAL -> dropped in OO mode.  2b-2: free functions.
+//   * Bond::notionals() returns vector<Real> by value (instance-method vec return,
+//     emitted via putVec) -- registers but the framework method-invoke path cannot
+//     deliver a row vector, so it is an erroring stub.  2b-2: method vec return.
+%include "../SWIG/bonds.i"
+
+// bondfunctions.i: BondFunctions -- a class of STATIC methods.  EVERY BondFunctions
+// static takes the bond as a `const Bond&` (= a `valobj` argument) FIRST parameter.
+// The OO backend's static-gateway recovery for a class-by-ref/value arg emits
+//     *static_cast<Bond*>(env.store().objectPtr(_oid))
+// i.e. it casts the stored object's raw void* DIRECTLY to Bond*.  But every bond
+// (FixedRateBond/ZeroCouponBond/...) is stored in the OO object store ROOTED AT
+// `Observable` (Bond : Instrument : LazyObject : Observer,Observable -- multiple
+// inheritance).  static_cast<Bond*> on an Observable-rooted void* does NOT apply the
+// base-subobject offset, so the recovered Bond* is invalid and the first method the
+// static calls (e.g. bond.settlementDate()/bond.cashflows()) dereferences garbage and
+// SIGSEGVs.  (Contrast: INSTANCE-method self-recovery uses
+// dynamic_cast<Bond*>(static_cast<Observable*>(objectPtr)) -- correct -- which is why
+// every Bond instance method, including cleanPrice/dirtyPrice/NPV, works.)
+//
+// Verified at runtime: BondFunctions_startDate / _maturityDate / _yield / _duration
+// all SIGSEGV (crash in QuantLib::Calendar::isBusinessDay / CashFlows::startDate via
+// the bad Bond&).  Because they CRASH rather than throw, %ignore the whole class so no
+// crashing gateways are emitted.  The same scenario's yield/duration are instead
+// cross-checked against the C++ golden (golden_bonds.cpp), and the bond's OWN instance
+// methods (cleanPrice/dirtyPrice/accruedAmount/NPV) deliver the priced values from
+// Scilab.
+//   2b-2: needs a backend fix to the static/method `valobj` (and `shared_ptr<Base>`)
+//   arg recovery -- recover the declared param type via
+//   dynamic_cast/dynamic_pointer_cast through the stored hierarchy root, exactly as the
+//   instance-self and the method `obj` arg paths already do.  Out of scope here (no
+//   backend changes).  The same gap makes BondForward's ext::shared_ptr<Bond> ctor arg
+//   SIGSEGV (see fra.i note in the report).
+%ignore BondFunctions;
+%ignore QuantLib::BondFunctions;
+%include "../SWIG/bondfunctions.i"
+
 // --- Evaluation-date accessor (Task 10) -------------------------------------
 // QuantLib's global evaluation date is reached via the Settings singleton.
 // The Scilab-OO backend now emits the static accessor Settings::instance()
