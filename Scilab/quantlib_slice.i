@@ -123,15 +123,65 @@ typedef int    intOrNull;
 %ignore ZabrSwaptionVolatilityCube;      // %extend smileSection default-arg overload mis-emits `extr` ref
 %ignore AnalyticHestonHullWhiteEngine;   // unqualified HullWhite typedef
 %ignore AnalyticH1HWEngine;              // unqualified HullWhite typedef
-// 2b-2: QuantLib::Array (transitive via linearalgebra.i).  Its SWIG-declared ctor
-// Array(Size n, Real fill=0.0) now classifies (Fix 1), but ext::make_shared<Array>(
-// double,double) is AMBIGUOUS against the real header's Array(InputIterator,
-// InputIterator) template ctor (the iterator ctor is an exact double-arg match and
-// then fails inside std::distance/std::copy).  Array is not constructible from Scilab
-// (no Array typemap) and not a pricing-spine type; suppress its constructors so no
-// ctor gateway is emitted.  Type/method registration is unaffected.
-%ignore QuantLib::Array::Array;
-%ignore Array::Array;
+// 2b-2 (linearalgebra batch): QuantLib::Array is now a FIRST-CLASS marshalled type.
+// The Scilab-OO backend recognises QuantLib::Array by name (category "qlarray") and
+// marshals it to/from a Scilab double ROW VECTOR as a method/ctor/static arg AND as a
+// return (see scilab.cxx swigOOvecToContainer/swigOOcontainerToVec).  The earlier
+// ctor ambiguity (ext::make_shared<Array>(double,double) vs the Array(InputIterator,
+// InputIterator) template ctor) is gone because we no longer construct Array from two
+// doubles: a Scilab row vector is read in the gateway and handed to the iterator ctor.
+// We therefore UN-ignore Array::Array.  The size+fill ctor Array(Size n, Real fill)
+// still classifies as (double,double) and emits a make_shared<Array>(n,fill) gateway;
+// that 2-arg form is AMBIGUOUS against the real header's Array(InputIterator,
+// InputIterator) template ctor (make_shared<Array>(double,double) matches the iterator
+// ctor exactly, then fails inside std::distance), so we suppress ONLY that 2-arg
+// size+fill overload via a typed %ignore.  The 1-arg size ctor Array(Size) (=
+// new_Array(5)) and the row-vector path new_Array([...]) (read in the gateway and
+// handed to the iterator ctor through the copy ctor) remain the construction paths.
+// linearalgebra.i declares the class as global `Array` with params Size/Real, so the
+// typed %ignore must use those exact (unqualified) spellings.
+%ignore Array::Array(Size, Real);
+%ignore Array::Array(Size n, Real fill = 0.0);
+
+// --- linearalgebra operations for Scilab ------------------------------------
+// linearalgebra.i's Array/Matrix arithmetic operators + DotProduct/Norm2 helpers are
+// declared ONLY under #if SWIGPYTHON||SWIGR (operator overloading + free functions are
+// not callable from Scilab through the OO backend), and the standalone free functions
+// (inverse/transpose/outerProduct/pseudoSqrt/Cholesky*) are GLOBAL -> dropped in OO
+// mode.  To make the Array/Matrix algebra usable from Scilab -- and to exercise the new
+// qlarray/qlmatrix marshalling as both METHOD ARGS and METHOD RETURNS -- expose the
+// operations as NAMED %extend instance methods (operator names can't map to Scilab).
+// The bodies forward to the real QuantLib operators / free functions, so every result
+// is the genuine QuantLib computation (cross-checked vs native in golden_linalg.cpp).
+// These %extend blocks precede the (transitive) parse of linearalgebra.i, so SWIG
+// attaches them to the Array/Matrix classes it then sees.
+%extend Array {
+    // scalar / elementwise arithmetic -> Array (qlarray arg + return)
+    Array plusScalar(Real a)        { return *$self + a; }
+    Array minusScalar(Real a)       { return *$self - a; }
+    Array timesScalar(Real a)       { return *$self * a; }
+    Array divScalar(Real a)         { return *$self / a; }
+    Array plusArray(const Array& a)  { return *$self + a; }
+    Array minusArray(const Array& a) { return *$self - a; }
+    Array timesArray(const Array& a) { return *$self * a; }   // elementwise
+    Array timesMatrix(const Matrix& m){ return *$self * m; }  // row-vector * matrix
+    // reductions -> Real
+    Real dotProduct(const Array& a) { return QuantLib::DotProduct(*$self, a); }
+    Real norm2()                    { return QuantLib::Norm2(*$self); }
+    Real at(Size i)                 { return (*$self)[i]; }
+}
+%extend Matrix {
+    Real at(Size i, Size j)          { return (*$self)(i, j); }
+    Matrix plusMatrix(const Matrix& m){ return *$self + m; }
+    Matrix minusMatrix(const Matrix& m){ return *$self - m; }
+    Matrix timesScalar(Real a)        { return *$self * a; }
+    Matrix timesMatrix(const Matrix& m){ return *$self * m; }
+    Array  timesArray(const Array& a) { return *$self * a; }      // matrix * column-vector
+    Matrix transposeM()               { return QuantLib::transpose(*$self); }
+    Matrix inverseM()                 { return QuantLib::inverse(*$self); }
+    Matrix outerWith(const Array& a, const Array& b) { return QuantLib::outerProduct(a, b); }
+}
+
 // Monte-Carlo engine %template instantiations (MCEuropeanEngine<PseudoRandom>, ...).
 // 2b-2: RE-ENABLED.  Their %extend builder ctors emit Null<Size>()/Null<Real>() default
 // args; the Scilab-OO backend now qualifies those to QuantLib::Null<> (Fix 2) and the
@@ -185,6 +235,13 @@ typedef int    intOrNull;
 
 %include "../SWIG/common.i"
 %include "../SWIG/vectors.i"
+// linearalgebra: Array / Matrix value types + SVD / SymmetricSchurDecomposition +
+// SalvagingAlgorithm.  Array<->Scilab row vector and Matrix<->Scilab matrix marshalling
+// is provided by the OO backend (qlarray/qlmatrix categories); the operations are the
+// %extend methods added above (the upstream operators are Python/R-only).  Included
+// explicitly here as the canonical entry point (it is also pulled in transitively via
+// interpolation.i -> the curve modules; the #ifndef guard makes the later pulls no-ops).
+%include "../SWIG/linearalgebra.i"
 %include "../SWIG/date.i"
 %include "../SWIG/calendars.i"
 %include "../SWIG/daycounters.i"
