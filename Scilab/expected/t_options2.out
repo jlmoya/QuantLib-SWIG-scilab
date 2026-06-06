@@ -1,0 +1,8 @@
+RESULT-BEGIN
+barrier_downout_call=8.665472
+double_barrier_ko_call=1.114682
+lookback_fixed_call=19.167625
+lookback_floating_put=14.290568
+asian_geom_cont_call=5.546819
+basket_min_call_stulz=5.382639
+RESULT-END

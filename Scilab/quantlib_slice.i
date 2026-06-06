@@ -186,6 +186,86 @@ typedef int    intOrNull;
 %include "../SWIG/options.i"
 %include "../SWIG/payoffs.i"
 
+// --- Phase-2b-2: option modules (barrier/dividends/forward/lookback/asian/cliquet/basket)
+// DividendVector is a free function (dropped in OO mode) AND takes vector<Date>
+// (no typemap). Ignore it so SWIG doesn't try to emit a gateway for it.
+// 2b-2: free function + vector<Date> arg, no backend support.
+%ignore DividendVector;
+%ignore QuantLib::DividendVector;
+%include "../SWIG/dividends.i"
+
+// lookbackoptions: continuous floating/fixed/partial lookbacks + their analytic
+// engines. All ctors take shared_ptr args + Real/Date by value -> clean.
+%include "../SWIG/lookbackoptions.i"
+
+// asianoptions: continuous-averaging option + analytic geometric engines bind clean.
+// DiscreteAveragingAsianOption's only ctors both take std::vector<Date> fixingDates
+// (no vector<Date> typemap) -> unconstructible from Scilab; ignore the class.
+// 2b-2: needs vector<Date> typemap.
+%ignore DiscreteAveragingAsianOption;
+%ignore QuantLib::DiscreteAveragingAsianOption;
+// MC Asian engine templates: their %extend builder ctors emit unqualified Null<Size>()
+// / Null<Real>() default args into the wrapper, which don't compile (same class of
+// failure as the already-ignored MCEuropeanEngine family).  Not part of the analytic
+// spine; ignore the class templates so no %template ctor gateway is emitted.
+// 2b-2: MC %extend builder ctors (Null<> default args) don't round-trip.
+%ignore MCDiscreteArithmeticAPEngine;
+%ignore MCDiscreteArithmeticAPHestonEngine;
+%ignore MCDiscreteArithmeticASEngine;
+%ignore MCDiscreteGeometricAPEngine;
+%ignore MCDiscreteGeometricAPHestonEngine;
+%include "../SWIG/asianoptions.i"
+
+// cliquetoptions: AnalyticCliquetEngine + AnalyticPerformanceEngine bind clean.
+// CliquetOption's only ctor takes std::vector<Date> resetDates -> unconstructible
+// from Scilab; ignore the class.  MCPerformanceEngine is an MC %extend template
+// (Null<> default args) -> ignore.
+// 2b-2: CliquetOption needs vector<Date>; MCPerformanceEngine MC %extend ctor.
+%ignore CliquetOption;
+%ignore QuantLib::CliquetOption;
+%ignore MCPerformanceEngine;
+%include "../SWIG/cliquetoptions.i"
+
+// basketoptions: BasketOption + Min/Max/Spread payoffs + 2-asset spread engines
+// (Stulz/Kirk/BjerksundStensland/OperatorSplitting) + EverestOption +
+// Fd2dBlackScholesVanillaEngine bind clean.  Ignored signatures:
+//   AverageBasketPayoff   - ctors take Array (no typemap) or required Size.   2b-2: Array typemap / required Size.
+//   ChoiBasketEngine      - ctor takes Matrix rho.                            2b-2: Matrix typemap.
+//   DengLiZhouBasketEngine- ctor takes Matrix rho.                            2b-2: Matrix typemap.
+//   FdndimBlackScholesVanillaEngine - ctor takes Matrix rho.                  2b-2: Matrix typemap.
+//   HimalayaOption        - ctor takes std::vector<Date> fixingDates.         2b-2: vector<Date> typemap.
+//   MC*BasketEngine/MCEverestEngine/MCHimalayaEngine - MC %extend templates.  2b-2: MC %extend ctor (Null<> default args).
+%ignore AverageBasketPayoff;
+%ignore QuantLib::AverageBasketPayoff;
+%ignore ChoiBasketEngine;
+%ignore QuantLib::ChoiBasketEngine;
+%ignore DengLiZhouBasketEngine;
+%ignore QuantLib::DengLiZhouBasketEngine;
+%ignore FdndimBlackScholesVanillaEngine;
+%ignore QuantLib::FdndimBlackScholesVanillaEngine;
+%ignore HimalayaOption;
+%ignore QuantLib::HimalayaOption;
+%ignore MCEuropeanBasketEngine;
+%ignore MCAmericanBasketEngine;
+%ignore MCEverestEngine;
+%ignore MCHimalayaEngine;
+%include "../SWIG/basketoptions.i"
+
+// barrieroptions: BarrierOption family + analytic engines.
+// MCBarrierEngine is an MC %extend template (Null<> default args) -> ignore.
+// 2b-2: MC %extend ctor (Null<> default args).
+%ignore MCBarrierEngine;
+%include "../SWIG/barrieroptions.i"
+
+// forward: Forward (private ctor -> abstract base; methods + casts registered) and
+// BondForward (methods forwardPrice/cleanForwardPrice registered).  NOTE: BondForward
+// is NOT constructible from Scilab -- its ctor has a required `Natural settlementDays`
+// (= Size) arg, and the OO backend drops a ctor whose required arg is an unsupported
+// Size/Natural type (same as the dropped Binomial*BarrierEngine / FdBlackScholesAsian
+// ctors).  Kept for type+method registration; revisit when Size/Natural ctor args are
+// supported.  2b-2: BondForward ctor needs required Natural/Size arg support.
+%include "../SWIG/forward.i"
+
 // --- Yield-curve bootstrap spine (Task 11) ----------------------------------
 %include "../SWIG/indexes.i"
 %include "../SWIG/scheduler.i"
