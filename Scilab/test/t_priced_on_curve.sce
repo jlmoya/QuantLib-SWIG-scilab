@@ -25,10 +25,9 @@ mprintf("RESULT-BEGIN\n");
 // TimeUnit Days=0, Months=2 ; BusinessDayConvention ModifiedFollowing=1.
 Days = TimeUnit_Days; Months = TimeUnit_Months;
 ModifiedFollowing = BusinessDayConvention_ModifiedFollowing;
-// 2b-2: Type_Call (Option::Type) not safely generated -- the OO backend names nested
-// enums by their innermost enum name, so Option::Type::Call collides with
-// Callability::Type::Call (=0, emitted later, last-write-wins). Keep hard-coded =1.
-Option_Call = 1;
+// Option_Call (Option::Type::Call = 1) is now a real generated loader constant:
+// nested-enum constants are prefixed with the owning class (Option_Call), so they no
+// longer collide with Callability::Type::Call (now Callability_Call). No workaround.
 settlementDays = 2;
 
 today    = new_Date(15, 6, 2023);

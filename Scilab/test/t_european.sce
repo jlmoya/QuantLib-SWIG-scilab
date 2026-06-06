@@ -18,11 +18,9 @@
 exec(get_absolute_file_path("t_european.sce") + "../out/loader.sce", -1);
 mprintf("RESULT-BEGIN\n");
 
-// 2b-2: Type_Call (Option::Type) not safely generated -- the OO backend names nested
-// enums by their innermost enum name, so Option::Type::Call collides with
-// Callability::Type::Call (=0, emitted later, last-write-wins). Keep hard-coded =1.
-Option_Call = 1;   // QuantLib::Option::Call
-
+// Option_Call (Option::Type::Call = 1) is now a real generated loader constant:
+// nested-enum constants are prefixed with the owning class (Option_Call), so they no
+// longer collide with Callability::Type::Call (now Callability_Call). No workaround.
 today    = new_Date(4, 6, 2026);
 exercise = new_Date(4, 6, 2027);
 

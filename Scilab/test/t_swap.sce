@@ -37,15 +37,14 @@ exec(get_absolute_file_path("t_swap.sce") + "../out/loader.sce", -1);
 mprintf("RESULT-BEGIN\n");
 
 // Enum values now come from the generated loader constants (no hard-coded ints).
-// Backward=0 ; VanillaSwap(Swap::Type) Payer=1 ; Thirty360::Convention BondBasis=1 ;
+// Backward=0 ; Swap::Type Payer=1 ; Thirty360::Convention BondBasis=1 ;
 // TimeUnit { Days=0, Weeks=1, Months=2, Years=3, Hours=4, Minutes=5, ... } so
 // Years=3, Months=2 (the earlier Years=5 was Minutes -> degenerate intraday schedule).
-// Nested enums are emitted under their innermost enum name: Swap::Type -> Type_Payer,
-// DateGeneration::Rule -> Rule_Backward, Thirty360::Convention -> Convention_BondBasis.
+// Nested enums are now emitted prefixed with their OWNING CLASS (QuantLib-Python
+// style): Swap::Type::Payer -> Swap_Payer (VanillaSwap inherits Swap::Type, so the
+// defining class is Swap), DateGeneration::Rule::Backward -> DateGeneration_Backward,
+// Thirty360::Convention::BondBasis -> Thirty360_BondBasis.
 ModifiedFollowing = BusinessDayConvention_ModifiedFollowing;
-DateGeneration_Backward = Rule_Backward;
-VanillaSwap_Payer = Type_Payer;
-Thirty360_BondBasis = Convention_BondBasis;
 Years = TimeUnit_Years; Months = TimeUnit_Months;
 settlementDays = 2;
 
@@ -76,7 +75,7 @@ flt = new_Schedule(start, ed_, new_Period(6, Months), cal, ...
 fixDC = new_Thirty360(Thirty360_BondBasis);
 fltDC = new_Actual360();
 
-sw = new_VanillaSwap(VanillaSwap_Payer, 1.0e6, fix, 0.01, fixDC, flt, idx, 0.0, fltDC);
+sw = new_VanillaSwap(Swap_Payer, 1.0e6, fix, 0.01, fixDC, flt, idx, 0.0, fltDC);
 sw.setPricingEngine(new_DiscountingSwapEngine(h));
 
 mprintf("npv=%.6f\n",  sw.NPV());
@@ -84,7 +83,7 @@ fair = sw.fairRate();
 mprintf("fair=%.6f\n", fair);
 
 // par-swap self-check: a swap struck at the fair rate has NPV ~ 0
-swp = new_VanillaSwap(VanillaSwap_Payer, 1.0e6, fix, fair, fixDC, flt, idx, 0.0, fltDC);
+swp = new_VanillaSwap(Swap_Payer, 1.0e6, fix, fair, fixDC, flt, idx, 0.0, fltDC);
 swp.setPricingEngine(new_DiscountingSwapEngine(h));
 mprintf("parnpv=%.4f\n", swp.NPV());
 
