@@ -1,0 +1,26 @@
+RESULT-BEGIN
+T.size=3
+T*v: 4.000000 8.000000 8.000000
+Tsolve: 0.500000 0.000000 1.500000
+I3.size=3
+I3*v: 1.000000 2.000000 3.000000
+st.samples=8
+st.mean=5.000000
+st.variance=4.571429
+st.stddev=2.138090
+st.min=2.000000 st.max=9.000000
+g2.size=5
+urng1=0.374540
+cnd.deriv(0.5)=0.352065
+nd.deriv(0.5)=-0.176033
+gf.logValue(5)=3.178054
+gl.order=3
+gl.x: 0.774597 0.000000 -0.774597
+gl.w: 0.555556 0.888889 0.555556
+spl.deriv(2.5)=5.000000
+spl.deriv2(2.5)=2.400000
+spl.prim(2.5)=4.925000
+succ.Stationary=1
+succ.MaxIter=0
+simplex.lambda=0.100000
+RESULT-END

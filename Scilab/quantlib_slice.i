@@ -242,6 +242,128 @@ typedef int    intOrNull;
 // explicitly here as the canonical entry point (it is also pulled in transitively via
 // interpolation.i -> the curve modules; the #ifndef guard makes the later pulls no-ops).
 %include "../SWIG/linearalgebra.i"
+// --- Phase-2b-2 (math batch): finite-difference operators -------------------
+// operators.i: TridiagonalOperator (ctor (Array,Array,Array); named methods
+// solveFor(Array)/applyTo(Array)/size()/setFirstRow/.../static identity(Size)) plus
+// the derivative operators DPlus/DMinus/DZero/DPlusDMinus and the boundary conditions
+// NeumannBC/DirichletBC (DefaultBoundaryCondition::Side enum).  Array is a first-class
+// marshalled type (row vector) as a ctor arg, method arg AND method return, so the whole
+// class binds clean and is genuinely exercisable (no operator()/callback surface here --
+// the Python-only operator-overload %extend block is guarded out under SWIGSCILAB).
+%include "../SWIG/operators.i"
+// statistics.i: Statistics / IncrementalStatistics accumulators (named modifiers
+// add(Real,Real=1)/reset and named accessors samples/mean/variance/standardDeviation/
+// skewness/kurtosis/min/max/errorEstimate) + RiskStatistics (adds semiVariance/VaR/
+// expectedShortfall/... named methods).  Samples are added one-at-a-time through the
+// scalar add(Real value, Real weight=1.0) path (the %extend add(vector<Real>) overloads
+// are vec-as-METHOD-arg, which the OO framework-invoke path can't marshal -> erroring
+// stubs; not used).  The GenericSequenceStatistics<> %templates (MultipleStatistics/
+// SequenceStatistics/MultipleIncrementalStatistics) return std::vector<Real> from their
+// accessor methods and take vector<Real>/Array as add() METHOD args -- both are
+// method-vector round-trip gaps -> they register but aren't drivable; not part of the
+// scalar-accumulator surface bound+tested here.
+%include "../SWIG/statistics.i"
+// grid.i: TimeGrid -- regularly spaced (TimeGrid(Time end, Size steps)) or built from a
+// std::vector<Time> of mandatory points (%extend ctor; vector<double> ctor arg ->
+// supported via list/[..]).  size() is a named accessor and binds.  CAVEAT: element
+// access ([i]) and dt(i) are declared ONLY under SWIGPYTHON/SWIGJAVA (operator[]/%rename),
+// so no NAMED per-point accessor is emitted for Scilab -- the grid constructs and reports
+// its size but individual time points/dt are not reachable (operator[]->named-method gap).
+%include "../SWIG/grid.i"
+// distributions.i: NormalDistribution / CumulativeNormalDistribution / InverseCumulative*
+// / Bivariate* / Binomial / ChiSquare / Gamma / Poisson / Student distributions.  ALL of
+// these expose their primary evaluation (PDF / CDF / inverse-CDF) ONLY through
+// operator()(x) -- the %rename(call) is SWIGCSHARP-only, so under the OO backend NO named
+// gateway is emitted for the operator() and the CDF/PDF VALUE is not callable from Scilab
+// (operator()->named-method backend gap; the dominant gap in this module).  The classes
+// DO construct, and the few NAMED methods bind+work:
+//   NormalDistribution::derivative(x)            (the Gaussian PDF's x-derivative)
+//   CumulativeNormalDistribution::derivative(x)  (== the standard-normal PDF value)
+//   GammaFunction::logValue(x)                   (log Gamma)
+// These three named methods are what the smoke test exercises (cross-checked vs native).
+%include "../SWIG/distributions.i"
+// randomnumbers.i: pseudo-random + low-discrepancy generators.
+//   * The scalar uniform/gaussian RNGs (MersenneTwisterUniformRng / LecuyerUniformRng /
+//     KnuthUniformRng / Xoshiro256StarStarUniformRng + the typedef'd
+//     UniformRandomGenerator / GaussianRandomGenerator) take a BigInteger seed and expose
+//     next() -> Sample<Real> (a by-value %template return); Sample<Real> carries the
+//     NAMED %extend accessors value()/weight(), so a deterministic draw is
+//     rng.next().value().  UniformRandomGenerator/GaussianRandomGenerator additionally
+//     expose a NAMED %extend Real nextValue() that returns the draw directly (no Sample
+//     round-trip) -- the cleanest scalar-draw path, smoke-tested here (deterministic seed,
+//     cross-checked vs native).
+//   * The Gaussian wrappers (BoxMuller*/CL*/InverseCumulative*/Ziggurat*) and the SEQUENCE
+//     generators (SobolRsg / HaltonRsg / RandomSequenceGenerator / *Rsg / GaussianRandom-
+//     SequenceGenerator / Brownian generators) return Sample<std::vector<Real>> from
+//     nextSequence(); Sample<vector<Real>>::value() is a vector-of-doubles METHOD RETURN
+//     (method vector round-trip gap) -> those draw paths construct but the sequence is not
+//     deliverable to Scilab.  SobolRsg etc. still construct (DirectionIntegers enum bound).
+//   * BrownianGenerator::nextStep(std::vector<Real>&) takes a NON-CONST std::vector<Real>&
+//     (an output/in-out parameter).  The OO backend marshals a vector method arg as a
+//     temporary (swigOOargV), which cannot bind to a non-const lvalue reference -> the
+//     emitted gateway fails to compile.  %ignore it (the method is on the abstract base
+//     BrownianGenerator; the LMM Brownian generators still construct via their factories).
+//     2b-2: needs non-const-vector& (in-out) method-arg marshalling.
+%ignore BrownianGenerator::nextStep;
+%ignore QuantLib::BrownianGenerator::nextStep;
+%include "../SWIG/randomnumbers.i"
+// integrals.i: numerical integrators.
+//   * Every "integrate a function" entry point is operator()(f,a,b) / integrate(f) where
+//     f is a USER FUNCTION OBJECT (UnaryFunction); the %extend that exposes it is
+//     SWIGPYTHON/SWIGJAVA/SWIGCSHARP-only AND requires a Scilab-function-as-C++-callback,
+//     which the OO backend does not support.  So SegmentIntegral / TrapezoidIntegral /
+//     SimpsonIntegral / GaussKronrod* / GaussLobattoIntegral / TanhSinhIntegral /
+//     ExpSinhIntegral CONSTRUCT (plain Size/Real ctors) and numberOfEvaluations() binds,
+//     but they CANNOT integrate from Scilab (CALLBACK gap).
+//   * EXCEPTION -- the Gaussian-quadrature family (GaussianQuadrature base +
+//     GaussLegendreIntegration / GaussHermiteIntegration / GaussLaguerreIntegration /
+//     GaussChebyshev*/GaussJacobi/GaussGegenbauer/GaussHyperbolic) exposes NAMED %extend
+//     methods Array weights() and Array x() (the quadrature nodes/weights, no callback)
+//     plus order().  These bind and return genuine Arrays -- smoke-tested + cross-checked
+//     vs native (the quadrature nodes/weights are the usable, verifiable surface here).
+%include "../SWIG/integrals.i"
+// optimizers.i: 1-D solvers + constraints + end-criteria + optimization methods.
+//   * 1-D solvers (Brent/Bisection/FalsePosition/Ridder/Secant; Newton/NewtonSafe are
+//     SWIGPYTHON-only): solve(f,...) takes a USER FUNCTION objective (callback) and is
+//     SWIGPYTHON/JAVA/CSHARP-only -> no solve gateway under the OO backend (CALLBACK gap).
+//     The solvers CONSTRUCT and the named setters setMaxEvaluations/setLowerBound/
+//     setUpperBound bind, but they cannot root-find from Scilab.
+//   * Optimizer.solve(...) is a CostFunction callback (Python/Java/C#-only) -> the actual
+//     minimize() driver is not callable from Scilab (CALLBACK gap, the headline gap here).
+//   * BINDABLE + VERIFIABLE: EndCriteria (ctor + static succeeded(EndCriteria::Type), enum
+//     EndCriteria_MaxIterations/...) and Simplex::lambda() (named getter).  The constraints
+//     (NoConstraint/PositiveConstraint/BoundaryConstraint/CompositeConstraint/
+//     NonhomogeneousBoundaryConstraint[Array,Array]) and methods (ConjugateGradient/Simplex/
+//     SteepestDescent/BFGS/LevenbergMarquardt/DifferentialEvolution + the simulated-
+//     annealing stack with its Sampler/Temperature/Probability/Reannealing value args) all
+//     CONSTRUCT.  Smoke test pins EndCriteria::succeeded and Simplex::lambda (vs native).
+%include "../SWIG/optimizers.i"
+// interpolation.i: 1-D interpolations (LinearInterpolation / CubicNaturalSpline /
+// LogLinearInterpolation / BackwardFlat / Kruger / FritschButland / Parabolic / Lagrange
+// ...), 2-D (BilinearInterpolation / BicubicSpline), ChebyshevInterpolation, the
+// interpolation trait tags (Linear/Cubic/LogCubic/...), and RichardsonExtrapolation.
+//   * The 1-D Safe interpolations CONSTRUCT from (const Array& x, const Array& y) (Array
+//     ctor args -> supported) and expose NAMED methods derivative(x)/secondDerivative(x)/
+//     primitive(x) -- these BIND and are smoke-tested + cross-checked vs native.
+//   * BUT the primary interpolated VALUE interp(x) is operator()(x) ONLY (the %rename(call)
+//     is SWIGCSHARP-only) -> NO named gateway for the value itself (operator()->named-method
+//     backend gap; the headline gap here -- you can get a spline's slope/curvature but not
+//     its level through the OO backend).  Same for the 2-D interpolations (value is
+//     operator()(x,y) only, no named method at all -> construct only).
+//   * ChebyshevInterpolation: the functional ctor (Size n, fct) is a callback (Python/Java
+//     only); the (const Array& f) ctor binds, value is operator()-only, but the STATIC
+//     Array nodes(Size, PointsType) is named -> bound + verifiable.
+//   * RichardsonExtrapolation: only the function-callback ctor is non-private under
+//     Python/Java; under SWIGSCILAB the ctor is private -> not constructible (CALLBACK gap).
+%include "../SWIG/interpolation.i"
+// ode.i: AdaptiveRungeKutta (%template RungeKutta).  The ODE solve is operator()(rhs,...)
+// where rhs is a USER FUNCTION / OdeFctDelegate (a Scilab function as the ODE right-hand
+// side); the %extend is SWIGPYTHON/JAVA/CSHARP-only AND requires director/callback
+// support, which the OO backend does not provide.  Under SWIGSCILAB the class CONSTRUCTS
+// (RungeKutta(eps,h1,hmin), all Real) but exposes NO usable method (the only method is the
+// guarded-out operator()), so it cannot integrate an ODE from Scilab (CALLBACK/director
+// gap -- whole-module-blocked for actual use; bound as a constructible stub only).
+%include "../SWIG/ode.i"
 %include "../SWIG/date.i"
 %include "../SWIG/calendars.i"
 %include "../SWIG/daycounters.i"
