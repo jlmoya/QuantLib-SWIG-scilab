@@ -995,19 +995,18 @@ class DiscountingFxForwardEngine : public PricingEngine {
 // mangling to `unsignedint` was the sole blocker).  The %extend ctor's 1-/2-/3-arg arities
 // all emit; the 3-arg passes a list(...) of [a b] pairs for relevanceRates.  This unblocks
 // the end-to-end driving of the classes that take an EvolutionDescription& arg.
-// RESIDUAL %ignore: EvolutionDescription::relevanceRates() returns a vecpair
+// EvolutionDescription::relevanceRates() returns a vecpair
 // (std::vector<std::pair<unsigned int,unsigned int>>) AND is a %extend member (its body
 // wraps the native vector<pair<Size,Size>> via to_vector).  A vecpair RETURN must be a
-// Scilab list-of-2-item-lists, which only the SELF-FUL method gateway can build -- but that
-// gateway path defers %extend members (it would need the extend-helper trampoline), so this
-// getter falls to the table-driven path which cannot deliver a list and emits an erroring
-// stub.  (Backend gap: a %extend method returning a list-shaped category needs the self-ful
-// gateway extended with the %extend-body trampoline.)  numberOfRates()/numberOfSteps()/
-// firstAliveRate() (a %extend vecu return, table-driven OK) ARE bound and verified in
-// test/t_residuals.sce, and the vecpair CTOR arg + multi-token fix is exercised there + on
-// the swig-oo example (UPairBag, pair<unsigned int,unsigned int>).
-%ignore QuantLib::EvolutionDescription::relevanceRates;
-%ignore EvolutionDescription::relevanceRates;
+// Scilab list-of-2-item-lists, which only the SELF-FUL method gateway can build.  That
+// gateway used to DEFER %extend members (calling self->relevanceRates(), which does not
+// exist for a %extend), so the getter fell to the table-driven path and emitted an erroring
+// stub -- the prior RESIDUAL %ignore.  NOW UN-IGNORED: the self-ful method gateway gained
+// the %extend-body trampoline (it materializes the %extend body as a free helper
+// swigOOextend_<Class>_<method> -- the same helper the %extend-METHOD path uses -- and calls
+// THAT).  So relevanceRates() binds and returns a Scilab list of [first last] pairs.
+// Exercised + cross-checked vs native in test/t_residuals.sce (evo_rr_*); the trampoline
+// itself is TDD'd on the swig-oo example (Circle.cornerPairs, gen_vecpair).
 %include "../SWIG/lmm.i"
 
 // --- Phase-2b-2: cashflow / bond batch --------------------------------------
@@ -1264,6 +1263,26 @@ class DiscountingFxForwardEngine : public PricingEngine {
 %ignore QuantLib::FdmStepConditionComposite::conditions;
 %ignore FdmStepConditionComposite::conditions;
 %include "../SWIG/fdm.i"
+
+// --- Phase-2c (coverage): swing options (swingoption.i) ---------------------
+// swingoption.i declares VanillaSwingOption (a OneAssetOption: payoff +
+// SwingExercise + min/max exercise rights), the FD Black-Scholes engine
+// FdSimpleBSSwingEngine (takes a GeneralizedBlackScholesProcess), and
+// FdSimpleExtOUJumpSwingEngine (an ExtOUWithJumps FD engine).  Included AFTER fdm.i
+// so FdmSchemeDesc (the engine ctors' defaulted Douglas()/Hundsdorfer() scheme) is
+// already defined.  SwingExercise (a BermudanExercise with a vector<Date> ctor) comes
+// from exercise.i (already included); VanillaForwardPayoff / PlainVanillaPayoff from
+// payoffs.i.  All of VanillaSwingOption / SwingExercise / FdSimpleBSSwingEngine bind +
+// are smoke-tested + cross-checked vs native in test/t_swing.sce (golden_swing.cpp).
+//
+// FdSimpleExtOUJumpSwingEngine: BINDS (its symbols are in the linked QuantLib), but is
+// NOT smoke-testable from Scilab -- its ctor needs an ExtOUWithJumpsProcess, built from
+// an ExtendedOrnsteinUhlenbeckProcess whose ONLY ctor takes a std::function<Real(Real)>
+// speed-level curve (the swingoption.i / stochasticprocess.i %extend ctors for it are
+// #if SWIGPYTHON/JAVA/CSHARP only -- there is no Scilab-constructible ExtendedOU ctor).
+// So the EXT-OU swing PATH cannot be driven from Scilab; the BS swing path is the
+// bound + priced surface.  The engine class itself is left bound (compiles, registered).
+%include "../SWIG/swingoption.i"
 
 // --- Phase-2b-2 (model batch): Heston stochastic-local-vol (SLV) ------------
 // slv.i: HestonSLVProcess + HestonSLVMCModel + HestonSLVFDMModel +

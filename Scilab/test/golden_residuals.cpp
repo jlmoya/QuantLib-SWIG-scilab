@@ -49,9 +49,10 @@ int main() {
     std::cout << "evo_rr_n=" << rr.size() << "\n";               // 3
     std::cout << "evo_rr2=" << rr[1].first << "," << rr[1].second << "\n";  // 1,2
     // firstAliveRate() is a %extend vecu (vector<unsigned int>) return -- bound + readable
-    // from Scilab (the vecpair-return relevanceRates() %extend method is NOT, see t_residuals).
-    // Native QuantLib returns std::vector<Size>; the SWIG %extend widens it to vector<unsigned
-    // int> (both marshal to the same Scilab row vector).
+    // from Scilab.  relevanceRates() (a vecpair-returning %extend MEMBER) is ALSO bound now
+    // (via the self-ful method gateway's %extend-body trampoline) and read back in
+    // t_residuals (evo_rr_*).  Native QuantLib returns std::vector<Size>; the SWIG %extend
+    // widens it to vector<unsigned int> (both marshal to the same Scilab row vector).
     std::vector<Size> fa = evo.firstAliveRate();
     std::cout << "evo_fa_n=" << fa.size() << "\n";               // 3 (one per step)
     std::cout << "evo_fa=" << fa[0] << "," << fa[1] << "," << fa[2] << "\n";

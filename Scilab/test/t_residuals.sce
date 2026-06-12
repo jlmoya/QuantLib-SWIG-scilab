@@ -3,8 +3,9 @@
 //                  -- the std::vector<std::pair<unsigned int,unsigned int>> relevanceRates
 //                  ctor arg (multi-token "unsigned int" mangling fix), passed as a Scilab
 //                  list of [a b] numeric pairs.  numberOfRates/numberOfSteps/firstAliveRate
-//                  prove the object constructed (relevanceRates() read-back is a residual
-//                  %extend-vecpair-return stub -- see NOTE at bottom).
+//                  prove the object constructed; relevanceRates() (a vecpair-returning
+//                  %extend MEMBER) is NOW read back too -- it binds via the self-ful method
+//                  gateway's %extend-body trampoline (a Scilab list of [first last] pairs).
 //   * Item A-ret : DiscountCurve.nodes() -> vector<pair<Date,DiscountFactor>>, a MIXED
 //                  vecpair RETURN delivered as a Scilab list of list(dateObj, df).
 //   * Item B     : CashFlows_npv(leg, InterestRate, ...) -- the InterestRate overload (same
@@ -39,6 +40,12 @@ mprintf("evo_nsteps=%d\n", evo.numberOfSteps());   // 3
 fa = evo.firstAliveRate();                          // %extend vecu return (row vector)
 mprintf("evo_fa_n=%d\n", size(fa, "*"));            // 3
 mprintf("evo_fa=%d,%d,%d\n", fa(1), fa(2), fa(3));  // 0,1,2
+// relevanceRates(): a vecpair-returning %extend MEMBER -> a Scilab list of [first last]
+// pairs.  Routed to the self-ful method gateway, which now materializes the %extend body
+// (swigOOextend_EvolutionDescription_relevanceRates) and calls it.  rr(2) is the 2nd pair.
+rr = EvolutionDescription_relevanceRates(evo);
+mprintf("evo_rr_n=%d\n", size(rr));                 // 3
+mprintf("evo_rr2=%d,%d\n", rr(2)(1), rr(2)(2));     // 1,2
 
 // ---------------------------------------------------------------------------
 // Item A-ret: DiscountCurve.nodes() -> list of list(dateObj, discountFactor)
