@@ -22,7 +22,8 @@ if [ ! -f "$TESTDIR/../out/loader.sce" ] || [ ! -f "$TESTDIR/../out/libsciquantl
 fi
 
 fail=0
-for t in p_money p_daycounters p_settings p_currencies p_calendars p_date p_marketelements; do
+for t in p_money p_daycounters p_settings p_currencies p_calendars p_date p_marketelements \
+         p_linear_algebra p_extrapolation p_ode p_integrals p_solvers1d p_blackformula p_sabr; do
   out="$(bash "$SPIKES/scilab-run.sh" "$HERE/$t.sce" 2>&1)"
   block="$(printf '%s\n' "$out" | sed -n '/RESULT-BEGIN/,/RESULT-END/p')"
   if printf '%s\n' "$block" | grep -q "${t}: OK"; then
@@ -42,7 +43,7 @@ for t in p_money p_daycounters p_settings p_currencies p_calendars p_date p_mark
 done
 
 if [ "$fail" -eq 0 ]; then
-  echo "SUITE: ALL PASS (7/7)"
+  echo "SUITE: ALL PASS (14/14)"
 else
   echo "SUITE: FAILURES"
 fi
