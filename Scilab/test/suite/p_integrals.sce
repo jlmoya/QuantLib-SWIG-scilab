@@ -25,13 +25,12 @@
 //   Only Simpson and Gauss-Kronrod expose the Real(Real) callback gateway, so the
 //   Segment/Trapezoid sub-tests need an unbound feature and are not ported.
 //
-// NOTE on integrand bodies: the f(x)=1 and f(x)=x cases are written so the
-// callback returns a FRESHLY-COMPUTED value (1.0+0.0*x and x*1.0) rather than a
-// bare literal / the input object itself.  Returning the input argument object
-// unchanged (`y=x`) or a bare literal (`y=1`) trips a lifetime bug in the
-// scilaboo::ScilabRealFunction output marshalling that segfaults the process; a
-// freshly-computed value is safe and is mathematically identical (same integrand,
-// same upstream expected value).  See p_integrals notes / batch report.
+// NOTE on integrand bodies: the f(x)=1 and f(x)=x cases are written in their NATURAL
+// verbatim forms -- `y=1` (a bare literal) and `y=x` (the input argument object returned
+// unchanged).  These used to trip a lifetime double-free in the scilaboo::ScilabRealFunction
+// output marshalling (the output aliased an interpreter-owned input temporary); that adapter
+// now reads the result before freeing and dedups pointers across inputs U outputs (bug #2
+// fixed), so the verbatim integrands are safe and exercise the aliasing path directly.
 
 exec(get_absolute_file_path("p_integrals.sce") + "assert.sce", -1);
 exec(get_absolute_file_path("p_integrals.sce") + "../../out/loader.sce", -1);
@@ -41,9 +40,9 @@ mprintf("RESULT-BEGIN\n");
 
 tol = 1e-4;
 
-// six integrands (fresh-value bodies for the constant/identity cases -- see header)
-function y=i_one(x);   y = 1.0 + 0.0*x;   endfunction      // f(x)=1
-function y=i_x(x);     y = x*1.0;          endfunction      // f(x)=x
+// six integrands (verbatim bare-literal / return-the-input bodies -- see header)
+function y=i_one(x);   y = 1;              endfunction      // f(x)=1  (bare literal)
+function y=i_x(x);     y = x;              endfunction      // f(x)=x  (returns the input)
 function y=i_x2(x);    y = x*x;            endfunction      // f(x)=x^2
 function y=i_sin(x);   y = sin(x);         endfunction      // f(x)=sin x
 function y=i_cos(x);   y = cos(x);         endfunction      // f(x)=cos x

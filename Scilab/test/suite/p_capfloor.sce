@@ -19,17 +19,11 @@
 //     maxVol, volType, displacement]) -- defaults from SWIG/capfloor.i are
 //     (1e-4, 100, 1e-7, 4.0, ShiftedLognormal, 0.0); to reach the volType arg positionally
 //     for the Bachelier (Normal) case we pass those defaults explicitly.
-//   - We DO NOT call QuoteHandle.value() (a tracked crash); the Black vol 0.6 and the
-//     Bachelier bp-vol 0.6*0.01 are kept as Scilab scalars (exactly the upstream values).
-//   - The Black/Bachelier vol quote is built as new_QuoteHandle(new_SimpleQuote(v)) rather
-//     than the upstream makeQuoteHandle(v).  BINDING DEFECT (precise): makeQuoteHandle(x)
-//     stores its result with class/base chain "RelinkableHandle< Quote >" only -- it does
-//     NOT register the "QuoteHandle" base alias that new_QuoteHandle/new_RelinkableQuoteHandle
-//     register.  BlackCapFloorEngine's 2-arg ctor-overload discriminator selects the
-//     Handle<Quote> overload via isInstanceOf(arg2,"QuoteHandle"); a makeQuoteHandle result
-//     fails that test, so dispatch falls through to the Handle<OptionletVolatilityStructure>
-//     overload and reinterpret-casts the quote handle -> crash.  new_QuoteHandle(SimpleQuote)
-//     carries the "QuoteHandle" base and routes correctly (same flat 0.6 quote).
+//   - The Black/Bachelier vol quote is built via the upstream makeQuoteHandle(v) (bug #5
+//     fixed: its Handle<Quote> result now carries the "QuoteHandle" class tag, so
+//     BlackCapFloorEngine's ctor-overload discriminator routes it to the Handle<Quote>
+//     overload).  QuoteHandle.value() is also exercised (bug #1 fixed: it forwards through
+//     the handle), confirming the flat vol round-trips.
 
 exec(get_absolute_file_path("p_capfloor.sce") + "assert.sce", -1);
 exec(get_absolute_file_path("p_capfloor.sce") + "../../out/loader.sce", -1);
@@ -65,7 +59,9 @@ cap = new_Cap(ibor_leg, [strike]);
 cap_npv = 8.54;
 
 black_vol_value = 0.6;
-black_vol = new_QuoteHandle(new_SimpleQuote(black_vol_value));
+black_vol = makeQuoteHandle(black_vol_value);
+// QuoteHandle.value() forwards through the handle (bug #1 fixed) -> the wrapped 0.6.
+assert_close(black_vol.value(), black_vol_value, 1e-12, "makeQuoteHandle(0.6).value() == 0.6");
 
 // ============================================================= testBlackCapFloorEngine
 black_engine = new_BlackCapFloorEngine(tsH, black_vol);
@@ -80,7 +76,7 @@ assert_close(imp_vol, black_vol_value, 1.0e-4, "Black implied vol recovers 0.6")
 
 // ========================================================== testBachelierCapFloorEngine
 bpvol = black_vol_value * flat_rate;     // 0.006
-bachelier_engine = new_BachelierCapFloorEngine(tsH, new_QuoteHandle(new_SimpleQuote(bpvol)));
+bachelier_engine = new_BachelierCapFloorEngine(tsH, makeQuoteHandle(bpvol));
 cap.setPricingEngine(bachelier_engine);
 
 // 50 bps guess; recover the normal (bp) vol from cap_npv (8.54).  Pass the SWIG default

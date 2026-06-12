@@ -87,6 +87,12 @@ assert_close(implied.discount(d_imp), exp_disc, EPS, ..
              "ImpliedTermStructure reprices base forward discount factor");
 assert_eq(implied.referenceDate().serialNumber(), new_settlement.serialNumber(), ..
           "ImpliedTermStructure referenceDate == re-based settlement");
+// YieldTermStructureHandle.discount()/referenceDate() forward through the handle (bug #1
+// fixed) and must agree with the wrapped curve object.
+assert_close(base_h.discount(d_imp), term.discount(d_imp), EPS, ..
+             "YieldTermStructureHandle.discount() forwards to the wrapped curve");
+assert_eq(base_h.referenceDate().serialNumber(), ref.serialNumber(), ..
+          "YieldTermStructureHandle.referenceDate() forwards to the wrapped curve");
 
 // upstream: testImpliedObs Observer-flag assertion is SKIPPED (needs a Scilab callback into
 // C++ via ql.Observer(raiseFlag); the observer-callback mechanism is not bound).

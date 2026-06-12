@@ -20,16 +20,10 @@
 //    host-language function (std::function via director) and ql.QuoteHandleVector
 //    is not bound -> test_DerivedQuote / test_CompositeQuote /
 //    test_MultiCompositeQuote are skipped.
-//  - BINDING BUG (documented, not worked around): QuoteHandle.value() and
-//    QuoteHandle.isValid() are mis-generated -- their method bodies do
-//        Quote* self = dynamic_cast<Quote*>(static_cast<Observable*>(objptr));
-//        self->value();
-//    but the stored object is a Handle<Quote>, not an Observable/Quote, so the cast
-//    reinterprets the pointer and the call SEGFAULTS the process. (QuoteHandle.empty()
-//    / currentLink() / asObservable() are generated correctly via Handle<Quote>*.)
-//    We therefore do NOT call value()/isValid() on any QuoteHandle here; the
-//    handle-value-propagation slice of testObservableHandle is consequently skipped.
-//    We still exercise the correctly-bound QuoteHandle.empty().
+//  - QuoteHandle.value() / .isValid() are pointee methods (Quote::value/isValid) injected
+//    onto the Handle<Quote> %template by SWIG's smart-pointer support; they now FORWARD
+//    through the handle ((*self)->value()) and return the wrapped quote's value, so the
+//    handle-value-propagation slice of testObservableHandle is exercised below.
 
 exec(get_absolute_file_path("p_marketelements.sce") + "assert.sce", -1);
 exec(get_absolute_file_path("p_marketelements.sce") + "../../out/loader.sce", -1);
@@ -55,6 +49,11 @@ assert_close(q2.value(), 2.71, 1e-12, "SimpleQuote.setValue again then value()")
 // --- QuoteHandle.empty() (correctly bound via Handle<Quote>*) --------------------
 hq = new_QuoteHandle(new_SimpleQuote(42.0));
 assert_false(hq.empty(), "QuoteHandle wrapping a live quote is not empty");
+
+// --- QuoteHandle.value() / .isValid() forward through the handle (bug #1 fixed) ---
+// testObservableHandle value-propagation: the handle reads its wrapped quote's value.
+assert_close(hq.value(), 42.0, 1e-12, "QuoteHandle.value() forwards to the wrapped quote");
+assert_true(hq.isValid(), "QuoteHandle.isValid() forwards to the wrapped quote");
 
 suite_report("marketelements");
 mprintf("RESULT-END\n");

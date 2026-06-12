@@ -159,13 +159,13 @@ pln_curve = new_PiecewiseFlatForward(fx_date, fx_helpers, new_Actual365Fixed());
 pln_curve.enableExtrapolation();
 
 // --- testQuote ---
-// upstream: helper.quote().value() is SKIPPED.  BINDING DEFECT (precise): RateHelper::
-// quote() returns a Handle<Quote> that the OO backend stores under the raw class tag
-// "Handle< Quote >" (sci_wrap line ~11016: s.putObject(...,"Handle< Quote >",...)), but the
-// only registered ClassInfo for that pointee is named "QuoteHandle" (the ctor stores under
-// "QuoteHandle").  With no ClassInfo registered under the raw tag, method dispatch on the
-// returned object (.value()/.currentLink()) fails with "oo: extract NYI".  The other
-// FxSwapRateHelper inspectors (latestDate, curve-implied forwards) return Date/Real and work.
+// RateHelper::quote() returns a Handle<Quote> now stored under the "QuoteHandle" class tag
+// (bug #5 fixed), so method dispatch on it works; .value() forwards through the handle (bug
+// #1 fixed) and returns the helper's fwdPoints quote (qh(fx_pts(i)) -> fx_pts(i)).
+for i = 1:length(fx_pts)
+    assert_close(fx_helpers(i).quote().value(), fx_pts(i), 1e-12, ..
+                 "FxSwapRateHelper.quote().value() == input fwd points " + string(i));
+end
 // --- testLatestDate ---
 for i = 1:length(fx_mats)
     assert_eq(fx_helpers(i).latestDate().serialNumber(), fx_mats(i).serialNumber(), ..

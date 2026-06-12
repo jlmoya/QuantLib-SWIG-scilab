@@ -18,15 +18,14 @@
 //   engine           = Black/BachelierSwaptionEngine(discount handle, QuoteHandle(vol)).
 //
 // Adaptations vs upstream:
-//   - The flat Black/Bachelier vol is wrapped as new_QuoteHandle(new_SimpleQuote(v)) rather
-//     than makeQuoteHandle(v): makeQuoteHandle's result lacks the "QuoteHandle" base alias
-//     the engine ctor-overload discriminator tests for, and would mis-route to the
-//     Handle<SwaptionVolatilityStructure> overload and crash (see p_capfloor for detail).
+//   - The flat Black/Bachelier vol is wrapped via the upstream makeQuoteHandle(v) (bug #5
+//     fixed: its Handle<Quote> result now carries the "QuoteHandle" class tag, so the engine
+//     ctor-overload discriminator routes it to the Handle<Quote> overload).
 //   - fixedLeg() is the free fn FixedVsFloatingSwap_fixedLeg(swap) (a Scilab list of
 //     CashFlow); first coupon downcast via as_fixed_rate_coupon.
-//   - discount factors in par_yield_bps are read off the discount curve OBJECT (FlatForward
-//     IS-A YieldTermStructure -> .discount(Date)); YieldTermStructureHandle.discount() is a
-//     tracked crash (see p_fxforward), so we never call it.
+//   - discount factors in par_yield_bps are read off the discount curve OBJECT; the
+//     YieldTermStructureHandle.discount() path (bug #1 fixed: forwards through the handle)
+//     is additionally cross-checked against the curve object below.
 //   - To keep the suite fast we restrict the exercise/swap-tenor grid to a representative
 //     subset of the upstream lists (the annuity identity is independent of which tenors are
 //     used; every kept combination is still asserted to EPSILON = 1e-10, the upstream tol).
@@ -53,6 +52,11 @@ idx = new_Euribor6M(proj_handle);
 disc_curve = new_FlatForward(today, 0.0085, dc);
 disc_handle = new_YieldTermStructureHandle(disc_curve);
 swap_engine = new_DiscountingSwapEngine(disc_handle);
+// YieldTermStructureHandle.discount() forwards through the handle (bug #1 fixed) and must
+// agree with the wrapped curve object's discount at the same date (>= the curve reference).
+chk_date = new_Date(15, 6, 2026);
+assert_close(disc_handle.discount(chk_date), disc_curve.discount(chk_date), 1e-12, ..
+             "YieldTermStructureHandle.discount() forwards to the wrapped curve");
 
 Days  = TimeUnit_Days;
 Years = TimeUnit_Years;
@@ -89,10 +93,10 @@ function pv01 = swap_pv01(underlying)
 endfunction
 
 function eng = black_vol_engine(vol)
-    eng = new_BlackSwaptionEngine(disc_handle, new_QuoteHandle(new_SimpleQuote(vol)));
+    eng = new_BlackSwaptionEngine(disc_handle, makeQuoteHandle(vol));
 endfunction
 function eng = bachelier_vol_engine(vol)
-    eng = new_BachelierSwaptionEngine(disc_handle, new_QuoteHandle(new_SimpleQuote(vol)));
+    eng = new_BachelierSwaptionEngine(disc_handle, makeQuoteHandle(vol));
 endfunction
 
 // Representative subset of the upstream exercise/length grids (annuity identity is grid-
