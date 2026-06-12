@@ -26,7 +26,8 @@ for t in p_money p_daycounters p_settings p_currencies p_calendars p_date p_mark
          p_linear_algebra p_extrapolation p_ode p_integrals p_solvers1d p_blackformula p_sabr \
          p_instruments p_options p_americanquantooption p_basket_option p_equityindex \
          p_swap p_swaption p_capfloor p_cms p_fxforward p_futures p_iborindex \
-         p_bonds p_bondfunctions p_coupons; do
+         p_bonds p_bondfunctions p_coupons \
+         p_termstructures p_volatilities p_ratehelpers p_inflation; do
   out="$(bash "$SPIKES/scilab-run.sh" "$HERE/$t.sce" 2>&1)"
   block="$(printf '%s\n' "$out" | sed -n '/RESULT-BEGIN/,/RESULT-END/p')"
   if printf '%s\n' "$block" | grep -q "${t}: OK"; then
@@ -46,7 +47,7 @@ for t in p_money p_daycounters p_settings p_currencies p_calendars p_date p_mark
 done
 
 if [ "$fail" -eq 0 ]; then
-  echo "SUITE: ALL PASS (29/29)"
+  echo "SUITE: ALL PASS (33/33)"
 else
   echo "SUITE: FAILURES"
 fi
