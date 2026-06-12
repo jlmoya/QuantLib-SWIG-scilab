@@ -1,0 +1,23 @@
+Toolbox: sciquantlib
+Title: QuantLib bindings for Scilab (object-oriented)
+Summary: Object-oriented Scilab interface to the QuantLib quantitative finance library
+Version: 0.1.0
+Author: Jose Moya
+Maintainer: Jose Moya <jlmoya@gmail.com>
+Category: Optimization and Mathematics
+License: BSD
+ScilabVersion: >= 2026.0.0
+Depends:
+Date: 2026-06-12
+Description: sciquantlib exposes the QuantLib C++ quantitative-finance library to
+ Scilab 2026 as object-oriented bindings generated with swig -c++ -scilab -oo.
+ Construct and price QuantLib instruments (term structures, options, swaps, bonds,
+ volatility surfaces, short-rate models, finite-difference and Monte-Carlo engines)
+ directly from Scilab using the generated new_* constructors, the dotted method
+ syntax (obj.NPV()), the per-class enum constants and the _EObj field accessors.
+ .
+ Runtime requirement: a matching QuantLib 1.42.1 shared library must be present on
+ the system at load time. The bundled gateway (sci_gateway/libsciquantlib.dylib) is
+ linked against the Homebrew QuantLib (/opt/homebrew/lib/libQuantLib.dylib, keg
+ quantlib 1.42.1) with an embedded rpath to /opt/homebrew/lib, so on a Homebrew
+ macOS/arm64 host the dependency resolves automatically with no extra setup.

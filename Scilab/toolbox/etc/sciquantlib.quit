@@ -1,0 +1,16 @@
+// ============================================================================
+// sciquantlib - module unload hook.
+// Unlinks the QuantLib gateway shared library if it is currently linked.
+// Author: Jose Moya
+// ============================================================================
+
+function quitModule()
+    [bOK, ilib] = c_link("libsciquantlib");
+    if bOK then
+        mprintf("\tUnlink sciquantlib gateway\n");
+        ulink(ilib);
+    end
+endfunction
+
+quitModule();
+clear quitModule;

@@ -1,0 +1,40 @@
+// ============================================================================
+// sciquantlib - QuantLib bindings for Scilab (object-oriented)
+// Module load hook: registers the SWIG -scilab -oo gateway, installs the
+// _EObj macros and defines the per-class enum constants.
+// Author: Jose Moya
+// ============================================================================
+//
+// IMPORTANT (scoping): the SWIG-generated OO loader assigns the enum constants
+// (e.g. Option_Call) and defines the dispatch macros (%c_i__EObj, %_EObj_string)
+// as plain variables/macros.  Those only persist in the scope that exec's the
+// loader.  We therefore exec it at the TOP LEVEL of this .start file (NOT inside
+// a sub-function), exactly as the dev harness does in test/t_european.sce, so the
+// constants and macros remain visible to the user session after loading.
+// The gateway functions themselves are registered globally by addinter.
+
+mprintf("Start sciquantlib 0.1.0 - QuantLib bindings for Scilab (object-oriented)\n");
+
+// Locate the module root from this .start file's path (.../<root>/etc/).
+sciquantlib_etc  = get_absolute_file_path("sciquantlib.start");
+sciquantlib_root = strncpy(sciquantlib_etc, length(sciquantlib_etc) - length("etc" + filesep()));
+
+// The SWIG OO loader (sci_gateway/loader.sce) resolves both itself and the
+// gateway dylib via get_absolute_file_path('loader.sce'); the dylib
+// (libsciquantlib.dylib) is bundled beside it so addinter() finds it.  The
+// gateway dylib carries an embedded rpath to the QuantLib runtime
+// (Homebrew /opt/homebrew/lib), so its native dependency resolves automatically.
+sciquantlib_gw = pathconvert(sciquantlib_root + "sci_gateway" + filesep() + "loader.sce", %f);
+
+if ~isfile(sciquantlib_gw) then
+    error("sciquantlib: gateway loader not found at " + sciquantlib_gw + ...
+          " - run builder.sce to (re)generate the bundled gateway.");
+end
+
+mprintf("\tLoad gateway + enum constants + _EObj macros\n");
+sciquantlib_verbose = ilib_verbose();
+ilib_verbose(0);
+exec(sciquantlib_gw, -1);
+ilib_verbose(sciquantlib_verbose);
+
+clear sciquantlib_etc sciquantlib_root sciquantlib_gw sciquantlib_verbose;
