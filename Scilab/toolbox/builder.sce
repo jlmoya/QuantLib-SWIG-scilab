@@ -36,10 +36,15 @@ function main_builder()
         error("sciquantlib builder: ../build.sh not found at " + build_sh);
     end
     // Run from the Scilab dir; build.sh sources swig-oo/env.sh itself.
-    cmd = "cd """ + scilab_dir + """ && /bin/bash build.sh";
-    [rc, msg] = unix_g(cmd);
+    // host() replaces the deprecated unix_g. NB their output order differs:
+    // unix_g is [stdout, stat, stderr] but host is [stat, stdout, stderr], so
+    // here rc is the exit status and msg the build log (2>&1 folds stderr in).
+    cmd = "cd """ + scilab_dir + """ && /bin/bash build.sh 2>&1";
+    [rc, msg] = host(cmd);
     if rc <> 0 then
-        mprintf("%s\n", msg);
+        if ~isempty(msg) then
+            mprintf("%s\n", strcat(msg, ascii(10)));
+        end
         error("sciquantlib builder: ../build.sh failed (rc=" + string(rc) + ").");
     end
 
