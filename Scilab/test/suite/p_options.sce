@@ -47,10 +47,11 @@ opt1 = new_VanillaOption(new_PlainVanillaPayoff(Option_Call, s0), ...
 hwProc1 = new_HullWhiteProcess(r1, a, sig);
 hesProc1 = new_HestonProcess(r1, d1, underlying1, v0, kappa, theta, sigma, rho);
 
-// controlVariate (last arg) is a C++ bool; the OO gateway reads it as a double and the
-// overload guard requires arg 9 to be double-typed, so pass 1 (true), not the Scilab %t.
+// controlVariate (arg 9) is a C++ bool; a Scilab boolean now satisfies the bool/double
+// ctor arg in dispatch (and the scalar reader coerces %t->1.0) -- pass the upstream %t
+// (bug #4a; `1` also still works as an equivalent numeric).
 eng1 = new_FdHestonHullWhiteVanillaEngine(new_HestonModel(hesProc1), hwProc1, -0.5, ...
-                                          10, 200, 25, 10, 0, 1);
+                                          10, 200, 25, 10, 0, %t);
 opt1.setPricingEngine(eng1);
 assert_close(opt1.NPV(), 0.87628, 1e-4, "FdHestonHullWhite NPV ~= 0.87628");
 

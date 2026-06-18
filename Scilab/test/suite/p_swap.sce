@@ -4,9 +4,10 @@
 //   EquityTotalReturnSwapTest -- an EquityTotalReturnSwap vs USDLibor3M / Sofr.
 //
 // Common: CAL=TARGET(); DCT=Actual365Fixed();
-//   flat_rate(r) = FlatForward(2, CAL, r, Actual365Fixed())   [plain double rate: the
-//                  FlatForward(days,cal,rate,dc) gateway takes a scalar; a flat curve is
-//                  identical to the makeQuoteHandle form used upstream].
+//   flat_rate(r) = FlatForward(2, CAL, makeQuoteHandle(r), Actual365Fixed())  [the upstream
+//                  form: the Handle<Quote> overload of FlatForward(days,cal,X,dc).  An object
+//                  arg now routes correctly to the Handle<Quote> overload, not the scalar
+//                  Rate overload (bug #4b)].
 //
 // ZeroCouponSwap (valuation 2021-06-01 TARGET-adjusted; nominal_ts = flat 0.7%):
 //   from fixed payment: ZeroCouponSwap(Receiver, 1e6, 3-Jun-2021, 3-Jun-2051, amount, idx, CAL)
@@ -21,14 +22,9 @@
 //   ibor = USDLibor(3M, interest); sofr = Sofr(interest).
 //   Test ported: interestRateIndex().name() == "USDLibor3M Actual/360" / "SOFRON Actual/360".
 //
-// Skips:
-//   - EquityTotalReturnSwap NPV tests (test_trs_npv) are SKIPPED.  BINDING DEFECT (precise,
-//     same as p_equityindex): the spot-bearing 6-arg EquityIndex(name,cal,ccy,interest,
-//     dividend,spot) ctor is not generated (sci_new_EquityIndex stops at Rhs==5), so the
-//     EquityIndex cannot be given the spot quote / dividend curve the equity-leg projection
-//     (and hence fairMargin / par NPV) depends on.  We build the reachable 3-arg EquityIndex
-//     only to construct the swap and read its interest-rate-index name (which is independent
-//     of any equity projection).
+// (Both upstream fixtures now port in full -- the spot-bearing 6-arg EquityIndex ctor that
+// test_trs_npv needs to project the equity leg is generated, so the par-NPV-of-zero TRS
+// assertions are exercised, no longer skipped.)
 
 exec(get_absolute_file_path("p_swap.sce") + "assert.sce", -1);
 exec(get_absolute_file_path("p_swap.sce") + "../../out/loader.sce", -1);
@@ -41,7 +37,9 @@ CAL = new_TARGET();
 DCT = new_Actual365Fixed();
 
 function h = flat_rate_handle(r)
-    h = new_YieldTermStructureHandle(new_FlatForward(2, CAL, r, new_Actual365Fixed()));
+    // upstream form: FlatForward(days, cal, makeQuoteHandle(r), dc) -- the Handle<Quote>
+    // overload (object arg routes correctly to it, not the scalar Rate overload; bug #4b).
+    h = new_YieldTermStructureHandle(new_FlatForward(2, CAL, makeQuoteHandle(r), new_Actual365Fixed()));
 endfunction
 
 // ===================================================================== ZeroCouponSwapTest
@@ -105,12 +103,27 @@ Settings_instance().setEvaluationDate(etrs_val);
 interest_h = flat_rate_handle(0.03);
 dividend_h = flat_rate_handle(0.0);
 
-// 3-arg EquityIndex(name, fixingCalendar, currency) -- the reachable ctor (no spot; see
-// the skip note above).  Enough to construct the swap and read its IR-index name.
-equity_idx = new_EquityIndex("eq_idx", CAL, new_Currency());
+// 6-arg EquityIndex(name, cal, ccy, interest, dividend, spot) -- the full upstream ctor,
+// now generated (bug #3).  The spot quote + dividend curve let the equity leg project, so
+// test_trs_npv (par TRS NPV == 0) is exercised below.
+equity_spot = makeQuoteHandle(8690.0);
+equity_idx = new_EquityIndex("eq_idx", CAL, new_Currency(), interest_h, dividend_h, equity_spot);
+equity_idx.clearFixings();
+equity_idx.addFixing(new_Date(5, 1, 2023), 9010.0);
 
 ibor3m = new_USDLibor(new_Period(3, TimeUnit_Months), interest_h);
 sofr   = new_Sofr(interest_h);
+
+// IR_FIXINGS (upstream): historical index fixings the par-NPV projection needs.
+ir_fix_dates = [3 4 5 6 9 10 11 12 13 17 20 23 24 25 26];
+ir_fix_vals  = [0.033 0.033 0.033 0.033 0.03 0.03 0.03 0.03 0.03 0.03 0.03 0.03 0.03 0.03 0.03];
+ibor3m.clearFixings();
+sofr.clearFixings();
+for k = 1:size(ir_fix_dates, "*")
+    fd = new_Date(ir_fix_dates(k), 1, 2023);
+    ibor3m.addFixing(fd, ir_fix_vals(k));
+    sofr.addFixing(fd, ir_fix_vals(k));
+end
 
 function trs = build_trs(idx, startd, endd, margin)
     sched = new_Schedule(startd, endd, idx.tenor(), idx.fixingCalendar(), ..
@@ -130,8 +143,16 @@ assert_eq(trs_ibor.interestRateIndex().name(), "USDLibor3M Actual/360", ..
 assert_eq(trs_sofr.interestRateIndex().name(), "SOFRON Actual/360", ..
           "TRS IR index name (SOFR)");
 
-// upstream: test_trs_npv (par TRS NPV == 0 vs USDLibor3M and Sofr) is SKIPPED -- the
-// spot-bearing 6-arg EquityIndex ctor needed to project the equity leg is not generated.
+// --- test_trs_npv: a par TRS (margin == fairMargin) has NPV 0 --------------------
+pricer = new_DiscountingSwapEngine(interest_h);
+trs_ibor.setPricingEngine(pricer);
+trs_sofr.setPricingEngine(pricer);
+par_trs_ibor = build_trs(ibor3m, trs_start, trs_end, trs_ibor.fairMargin());
+par_trs_ibor.setPricingEngine(pricer);
+par_trs_sofr = build_trs(sofr, trs_start, trs_end, trs_sofr.fairMargin());
+par_trs_sofr.setPricingEngine(pricer);
+assert_close(par_trs_ibor.NPV(), 0.0, 1.0e-8, "par TRS NPV == 0 (USDLibor3M)");
+assert_close(par_trs_sofr.NPV(), 0.0, 1.0e-8, "par TRS NPV == 0 (SOFR)");
 
 suite_report("swap");
 mprintf("RESULT-END\n");
