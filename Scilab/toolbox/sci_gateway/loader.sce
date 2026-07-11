@@ -1782,7 +1782,7 @@ function loader_function()
       'pseudoSqrt'; ..
       'CholeskyDecomposition'; ..
       'CholeskySolveFor'; ..
-      'close'; ..
+      'ql_close'; ..   // QuantLib close(x,y); renamed — a global 'close' shadows Scilab's figure close
       'close_enough'; ..
       'Brent_solve'; ..
       'Bisection_solve'; ..
