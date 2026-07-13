@@ -51,3 +51,6 @@ testCaseCollection.xml
 *.pch
 *.idb
 *.ipch
+
+# Scilab: generated toolbox loader (Scilab/toolbox/loader.sce is a tracked source)
+/Scilab/loader.sce
