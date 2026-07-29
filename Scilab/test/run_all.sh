@@ -1,5 +1,15 @@
 #!/usr/bin/env bash
 # Phase-2a/2b acceptance: build the QuantLib slice + run the pricing scenarios against goldens.
+#
+# NOTE: this compares against expected/*.out -- STORED snapshots, at the precision each
+# test happens to print (mostly %.6f). That makes it a fast smoke test, not a proof of
+# numerical agreement: the snapshots go stale whenever QuantLib is upgraded (a 1.42->1.43
+# upgrade is exactly what made t_rates "fail" while Scilab was in fact correct), and a
+# discrepancy below ~1e-6 is invisible to it.
+#
+# The real guarantee is test/equivalence.sh, which rebuilds the C++ goldens against the
+# QuantLib installed RIGHT NOW, re-emits both sides at round-trippable precision and
+# compares numerically at 1e-12. Run that before trusting a number.
 set -uo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"                  # .../quantlib-swig/Scilab/test
 ROOT="$(cd "$HERE/../../.." && pwd)"                    # .../sciQuantLib  (superproject)
